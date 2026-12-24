@@ -1,50 +1,77 @@
-# ROTTK-2 天下布武
+# V ROTTK
 
-三國志風 lazy grand-strategy game for [pyro](https://github.com/movablecode/pyro) —
-runs as a main-VM workarea TUI plugin (150×44 ANSI truecolor).
+**V ROTTK** (Korean alias: **V삼국지** — vector-graphics Three Kingdoms) is a lightweight, vector-graphics Three Kingdoms grand strategy game plugin for [pyro](https://github.com/movablecode/pyro).
 
-Title-screen benchmark: KOEI 三國志 II (1991). Post-M1 milestones evolve original
-modern-strategy systems (historic-event fidelity dial, diplomacy depth, tactical
-battles) in the spirit of Paradox titles.
+It runs inside a Workarea TUI tab using `pyro.term.px` vector graphics (territories, rivers, mountains, castle nodes, portrait cards, stat bars) paired with crisp Korean UI text and a pure LuaJIT simulation engine.
 
-## Play (in pyro)
+## Screenshots
 
-1. Install this folder as `plugins/installed/rottk2/` (or via plugin index).
-2. `Ctrl+Shift+P` → `rottk2:play`.
-3. Pick a faction (1–9, 0, Q, W), `h` cycles the historic dial 自由/準歴史/歴史, Enter.
+### Strategic Map
+![V ROTTK Strategic Map](media/rottk2_ko_map.png)
 
-Keys in-game: `↑↓/j k` select city · `m` strategic map (arrow/click move, `a` attack
-from map) · `r` recruit `f` farm `c` trade `g` fortify ·
-`a` attack `d` diplomacy (`a`lly/`t`ruce/`w`ar) · `w` send troops · `t` end turn ·
-`S` save `L` load · `Esc` back. Mouse: click city rows, map nodes, attack targets.
+### City & Domestic Management
+![V ROTTK City Screen](media/rottk2_ko_city.png)
 
-Battles carry luck (±dice), duels between 90+ warriors, death/wound fate of defeated
-commanders, capture/ransom of prisoners, and experience gains for winners — generals
-that survive many wars become legends. Fortifications crumble when a city changes hands.
+### Officer Inspection
+![V ROTTK Officer Inspect](media/rottk2_inspect.png)
 
-## Layout
+## Installation
 
-- `engine.lua` — pure Lua rules (state = plain table; 31-bit LCG RNG; no 5.2+ syntax).
-- `init.lua` — workarea UI shell (draw/input/mouse), no game rules.
-- `data/cities.lua` — 28 都市 + adjacency graph.
-- `data/scenario189.lua` — 189年 漢室将顚: 11 factions, placements.
-- `data/officers.lua` — 222 武将 (stats: 統率/武勇/知力/政治/魅力).
-- `data/events.lua` — 24 史実イベント (189–217) with `hist` gate (0 free / 1 semi / 2 strict).
+Install directly from the signed `pyro` plugin index:
 
-## Tests
+1. Open **pyro**.
+2. Run **Package: Install Plugin...** from the Command Palette.
+3. Select **`rottk2`** (plugin ID kept as `rottk2` for compatibility).
+4. Launch via Command Palette → **`V ROTTK: Play`** (`rottk2:play`).
 
-```
-luajit tests/test_engine.lua   # rules sim, save/load roundtrip
-luajit tests/test_ui.lua       # headless UI smoke (mock pyro)
-```
+## Controls
 
-All Lua targets LuaJIT 5.1 (mlua/luajit host): never use `~`, `>>`, `//`, goto-less ops.
+| Key / Input | Mode | Action |
+| :--- | :--- | :--- |
+| `1–9`, `0`, `Q`, `W` | Start | Select faction |
+| `H` | Start | Cycle historical event mode (Free / Semi-historical / Historical) |
+| `Enter` | Start | Begin campaign |
+| `↑` / `↓` or `j` / `k` | Play | Select city |
+| `r` / `f` / `c` / `g` | Play | Recruit / Develop Farm / Develop Trade / Fortify |
+| `a` | Play | Attack an adjacent enemy city |
+| `d` | Play | Diplomacy (ally, truce, declare war) |
+| `w` | Play | Transport troops from a stronger neighbor |
+| `t` | Play | End turn |
+| `m` | Play / Map | Toggle strategic map |
+| `i` or click officer row | Play | Open **Officer Inspection** panel |
+| `↑` / `↓` or `j` / `k` | Inspect | Browse previous / next stationed officer |
+| `Esc` / `Enter` / click | Inspect | Close inspection panel |
+| `←` `↑` `↓` `→` | Map | Move map cursor across cities |
+| `Enter` | Map | Select highlighted friendly city |
+| `S` / `L` | Play | Save / Load (`pyro.fs`) |
+| `Q` | Gameplay | Quit prompt (`Y` closes tab, `N` / `Esc` cancels) |
 
-## Save format
+## Features
 
-`rottk2-save.lua` in `pyro.fs.config_dir()` — serialized Lua source, versioned.
+- **Vector-graphics strategic map**: Faction territory convex-hull fills, Yellow/Yangtze/Han rivers, mountain ridges, road network, castle-keep city discs, capital pennants, and mouse hit-testing.
+- **60 vector portrait cards**: Rendered via `px.image` (`data/portraits/*.png`, 336×448) in both the city panel and the full officer inspection modal.
+- **Officer Inspection panel**: Displays portrait, courtesy name (`자`), faction, city, age, loyalty, merit (`xp`), wound status, one-line Korean profile, and visual bars for Leadership (`통솔`), War (`무력`), Intelligence (`지력`), Politics (`정치`), and Charm (`매력`).
+- **28 cities, 222 officers, 24 historical events**: Full 189 CE scenario with turn-based economy, diplomacy, wounds, deaths, XP growth, and AI factions.
+- **Text-mode fallback**: Automatically falls back to clean cell-based rendering when `pyro.term.px` is unavailable.
+- **Safe quit confirmation**: Pressing `Q` during gameplay opens a `Y/N` confirmation before closing the tab via `pyro.term.close`.
+
+## Development Notes
+
+- **Plugin ID**: `rottk2` (display title: `V ROTTK`)
+- **Runtime**: Pure LuaJIT 5.1 (`engine.lua`, `init.lua`, `data/*.lua`)
+- **Unit tests**:
+  ```bash
+  luajit tests/test_engine.lua
+  luajit tests/test_ui.lua
+  ```
+- **E2E & screenshots**:
+  ```bash
+  cd ../rottk2-e2e
+  ../pyro/target/debug/pyro --shot e2e_rottk2.moon
+  ../pyro/target/debug/pyro --shot shot_ko.moon
+  ```
+- **Packaging**: Release tarballs (`dist/rottk2-<version>.tar.gz`) pack the plugin under a top-level `rottk2/` directory including `data/portraits/`.
 
 ## License
 
-Apache-2.0. Historic person names/places are public domain; no KOEI assets —
-portrait pipeline (Wikimedia PD woodblock prints) is planned for a later milestone.
+See [LICENSE](LICENSE).

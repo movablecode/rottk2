@@ -17,8 +17,11 @@ local SAVE_NAME = "rottk2-save.lua"
 local G = {
   tab = nil, s = nil, data = nil,
   cols = 150, rows = 44,
-  mode = "start",          -- start | play | attack | diplo | msg
+  mode = "start",          -- start | play | attack | diplo | inspect | quit_confirm | map | msg
+  prev_mode = "play",
   sel = 1, sel_list = {},  -- selected index / visible city list (ids)
+  det_offs = {},           -- officers currently shown in city detail panel
+  inspect_oid = nil,       -- officer id when mode == "inspect"
   atk_from = nil, atk_list = {}, atk_sel = 1,
   dip_list = {}, dip_sel = 1,
   msg = "",
@@ -143,11 +146,11 @@ local LOGKIND = { war = WARN, event = GOLD, diplo = OKC, warn = WARN, info = WHI
 
 local function draw_common_head()
   local s = G.s
-  put(1, 1, BOLD .. fc(s.player_fid) .. "ROTTK-2 " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET)
-  put(1, 12, DIM .. "천하포무" .. RESET)
+  put(1, 1, BOLD .. fc(s.player_fid) .. "V ROTTK  " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET)
   put(2, 1, GOLD .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
       .. "  " .. WHITE .. "금" .. s.factions[s.player_fid].gold .. RESET)
   put(2, 34, WHITE .. "도시" .. #engine.cities_of(s, s.player_fid) .. RESET)
+  put(2, 48, DIM .. "종료: Q" .. RESET)
 end
 
 local function city_list_ids()
@@ -432,7 +435,7 @@ local function draw_map_px()
       local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
       local f = s.factions[s.player_fid]
       local hdr = string.format(
-        "전략 지도  |  ROTTK-2 %s세력  |  %d년 %s  |  금 %d  |  도시 %d",
+        "전략 지도  |  V ROTTK %s세력  |  %d년 %s  |  금 %d  |  도시 %d  |  종료: Q",
         f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
       )
       pcall(px.text, CW * 1.2, hh * 0.22, hdr, 16, "#f4d36a")
@@ -520,6 +523,147 @@ local function draw_portrait_card(px, oid, x, y, w, h, alpha)
 end
 M.load_portrait = load_portrait
 
+-- helper: generate concise Korean one-line profile for an officer
+local function officer_profile(o, s)
+  local d = o.def or {}
+  local camp_names = {
+    wei = "위", shu = "촉", wu = "오", other = "군웅",
+    han = "한", dong = "동탁", yuan = "원소", gongsun = "공손",
+  }
+  local fid_name = (o.fid and s.factions[o.fid] and s.factions[o.fid].name) or (camp_names[d.camp] or "무소속")
+  local ldr, war, intel, pol, chr = d.ldr or 0, d.war or 0, d.int or 0, d.pol or 0, d.chr or 0
+  local role
+  if war >= 85 and ldr >= 80 then role = "천하의 맹장형"
+  elseif intel >= 88 and pol >= 80 then role = "왕좌의 참모·재상형"
+  elseif intel >= 85 then role = "뛰어난 책사형"
+  elseif ldr >= 85 then role = "군단 지휘관형"
+  elseif war >= 80 then role = "선봉 무장형"
+  elseif pol >= 80 then role = "내정 행정가형"
+  elseif chr >= 85 then role = "덕망 높은 영주형"
+  else role = "균형형 무관·문관" end
+  local life = ""
+  if d.born and d.died then life = string.format(" (%d~%d)", d.born, d.died)
+  elseif d.born then life = string.format(" (%d년생)", d.born) end
+  return string.format("%s 세력 소속 · %s%s", fid_name, role, life)
+end
+M.officer_profile = officer_profile
+
+local function find_officer(s, oid)
+  if not s or not oid then return nil end
+  for _, o in ipairs(s.officers) do
+    if o.id == oid then return o end
+  end
+  return nil
+end
+
+-- pixel-layer officer inspection card (M-INSPECT)
+local function draw_inspect_px()
+  if not G.tab or not G.s or not G.inspect_oid then return false end
+  local o = find_officer(G.s, G.inspect_oid)
+  if not o then return false end
+  local okpx, px = pcall(pyro.term.px, G.tab)
+  if not okpx or not px then return false end
+  local s, d = G.s, o.def or {}
+  local ok = pcall(function()
+    px.clear()
+    local pw, ph = px.size()
+    local CW, CH = pw / G.cols, ph / G.rows
+    -- Dark modal backdrop
+    px.fill_rect(0, 0, pw, ph, "#0e1016ee")
+    -- Centered inspection frame
+    local pad_x = math.max(24, math.floor(pw * 0.06))
+    local pad_y = math.max(24, math.floor(ph * 0.08))
+    local bx, by = pad_x, pad_y
+    local bw, bh = pw - pad_x * 2, ph - pad_y * 2
+    pcall(px.fill_round_rect, bx, by, bw, bh, 12, "#191c24")
+    pcall(px.round_rect, bx, by, bw, bh, 12, "#b89c58cc", 2)
+
+    -- Header stripe
+    local hh = math.max(36, math.floor(CH * 2.0))
+    px.fill_rect(bx + 2, by + 2, bw - 4, hh, "#202430")
+    px.fill_rect(bx + 2, by + hh, bw - 4, 2, "#b89c58aa")
+    local has_text = (type(px.text) == "function")
+    local fcol = o.fid and fchex(o.fid) or "#c8ccd8"
+    if has_text then
+      local zi_str = (d.zi and d.zi ~= "") and ("  (자 " .. d.zi .. ")") or ""
+      pcall(px.text, bx + 20, by + 8, (d.name or o.id) .. zi_str .. "   —   장수 상세", 20, "#f4d36a")
+    end
+
+    -- Large portrait on left
+    local inner_y = by + hh + 18
+    local inner_h = bh - hh - 62
+    local port_h = math.min(inner_h, 420)
+    local port_w = math.floor(port_h * 0.75)
+    local port_x = bx + 24
+    local port_y = inner_y + math.floor((inner_h - port_h) * 0.5)
+    px.fill_rect(port_x + 4, port_y + 4, port_w, port_h, "#00000088")
+    if not draw_portrait_card(px, o.id, port_x, port_y, port_w, port_h, 1.0) then
+      pcall(px.fill_round_rect, port_x, port_y, port_w, port_h, 8, "#262b38")
+      pcall(px.round_rect, port_x, port_y, port_w, port_h, 8, fcol, 2)
+      if has_text then
+        pcall(px.text, port_x + 20, port_y + port_h * 0.45, d.name or o.id, 22, fcol)
+      end
+    end
+
+    -- Footer reserved first so stat bars never overlap it at small heights
+    local fy = by + bh - 32
+
+    -- Right side info & stat bars
+    local rx = port_x + port_w + 26
+    local rw = math.max(140, (bx + bw - 22) - rx)
+    local ry = inner_y + 2
+    local fname = (o.fid and s.factions[o.fid] and s.factions[o.fid].name) or "무소속"
+    local cname = (o.city and data().cities[o.city] and data().cities[o.city].name) or "미상"
+    local age = d.born and (s.year - d.born) or nil
+    local age_str = age and (age .. "세") or "미상"
+    local wound_str = (o.wound and o.wound > 0) and ("부상" .. o.wound) or "건강"
+    local xp_val = o.xp or 0
+    local status_str = (o.status == "alive") and "활동" or tostring(o.status or "미상")
+
+    if has_text then
+      pcall(px.text, rx, ry, string.format("%s세력 · %s · %s", fname, cname, status_str), 15, fcol)
+      pcall(px.text, rx, ry + 24, string.format("나이 %s · 충성 %d · 공적 %d · %s", age_str, o.loyal or 0, xp_val, wound_str), 14, "#e6e8f0")
+      pcall(px.text, rx, ry + 48, officer_profile(o, s), 13, "#b8bfd0")
+    end
+
+    -- Stat bars (통솔 / 무력 / 지력 / 정치 / 매력) fitted strictly above footer
+    local stats = {
+      { label = "통솔", val = d.ldr or 0, col = "#5aa0dc" },
+      { label = "무력", val = d.war or 0, col = "#f06e6e" },
+      { label = "지력", val = d.int or 0, col = "#6ef0c8" },
+      { label = "정치", val = d.pol or 0, col = "#e5c07b" },
+      { label = "매력", val = d.chr or 0, col = "#d2a8ff" },
+    }
+    local bar_y = ry + 78
+    local avail_h = math.max(100, (fy - 12) - bar_y)
+    local bar_step = math.min(34, math.floor(avail_h / 5))
+    local bar_h = math.max(12, math.min(18, bar_step - 8))
+    local bar_x = rx + 54
+    local bar_w = math.max(80, rw - 104)
+    for i = 1, #stats do
+      local st = stats[i]
+      local yy = bar_y + (i - 1) * bar_step
+      if has_text then
+        pcall(px.text, rx, yy, st.label, 14, "#d8dce6")
+      end
+      pcall(px.fill_round_rect, bar_x, yy + 2, bar_w, bar_h, 4, "#252936")
+      local fill_w = math.max(4, math.floor(bar_w * math.min(100, math.max(0, st.val)) / 100))
+      pcall(px.fill_round_rect, bar_x, yy + 2, fill_w, bar_h, 4, st.col)
+      if has_text then
+        pcall(px.text, bar_x + bar_w + 10, yy, string.format("%3d", st.val), 14, "#f0f4fc")
+      end
+    end
+
+    -- Footer controls
+    px.fill_rect(bx + 2, fy - 6, bw - 4, 1, "#6b5d3f88")
+    if has_text then
+      pcall(px.text, bx + 20, fy + 2, "[↑↓ / j k] 이전·다음 장수     [ESC / Enter / 클릭] 닫기     [Q] 종료", 14, "#a8aebc")
+    end
+  end)
+  return ok
+end
+M.px_inspect = draw_inspect_px
+
 -- pixel header band + portrait card + event dim band for domestic / city screen
 local function draw_city_px()
   if not G.tab or not G.s then return false end
@@ -532,18 +676,18 @@ local function draw_city_px()
     local CW, CH = pw / G.cols, ph / G.rows
     -- Subtle dark tint over screen (semi-transparent so cell text stays crisp)
     px.fill_rect(0, 0, pw, ph, "#191b2222")
-    -- Header band
-    local hh = CH * 2.55
+    -- Header band strictly covers rows 1..2 so row 3+ play area is never clipped (M-FIXBAR)
+    local hh = math.floor(CH * 2.0)
     px.fill_rect(0, 0, pw, hh, "#1c1e26")
     px.fill_rect(0, hh, pw, 2, "#6b5d3faa")
     if type(px.text) == "function" then
       local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
       local f = s.factions[s.player_fid]
       local top = string.format(
-        "ROTTK-2 %s세력   |   %d년 %s   |   금 %d   |   도시 %d",
+        "V ROTTK %s세력   |   %d년 %s   |   금 %d   |   도시 %d   |   종료: Q",
         f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
       )
-      pcall(px.text, CW * 1.0, CH * 0.25, top, 17, "#f4d36a")
+      pcall(px.text, CW * 1.0, math.max(2, CH * 0.14), top, 16, "#f4d36a")
       local cid = G.sel_list and G.sel_list[G.sel]
       if cid and s.cities[cid] then
         local c = s.cities[cid]
@@ -551,7 +695,7 @@ local function draw_city_px()
           "선택 도시: %s   병력 %d   농림 %d   상업 %d   축성 %d   충성 %d",
           data().cities[cid].name, c.troops, c.farm, c.trade, c.defi, c.morale
         )
-        pcall(px.text, CW * 1.0, CH * 1.35, sub, 15, "#e6e8f0")
+        pcall(px.text, CW * 1.0, math.max(18, CH * 1.06), sub, 14, "#e6e8f0")
       end
     end
 
@@ -593,14 +737,15 @@ local function draw_city_px()
       end
     end
 
-    -- Event / message dim band when a modal message is shown
-    if G.mode == "msg" and G.msg ~= "" then
+    -- Event / message / quit confirm dim band
+    if (G.mode == "msg" and G.msg ~= "") or G.mode == "quit_confirm" then
+      local msg_txt = (G.mode == "quit_confirm") and "종료하시겠습니까? (Y/N)" or clip(G.msg, 80)
       local my = math.floor(ph * 0.78)
       local mh = math.floor(CH * 2.2)
-      px.fill_rect(0, my, pw, mh, "#0b0d12aa")
-      px.fill_rect(0, my, pw, 2, "#e5c07b99")
+      px.fill_rect(0, my, pw, mh, "#0b0d12dd")
+      px.fill_rect(0, my, pw, 2, "#e5c07bcc")
       if type(px.text) == "function" then
-        pcall(px.text, CW * 2.0, my + 8, clip(G.msg, 80), 15, "#f4d36a")
+        pcall(px.text, CW * 2.0, my + 8, msg_txt, 15, "#f4d36a")
       end
     end
   end)
@@ -704,21 +849,56 @@ local function draw_map()
   end
 end
 
+local function stat_bar_ascii(val, width)
+  local w = width or 20
+  local n = math.floor(math.max(0, math.min(100, val or 0)) * w / 100 + 0.5)
+  return string.rep("■", n) .. string.rep("·", w - n)
+end
+
+local function draw_inspect()
+  local s = G.s
+  draw_common_head()
+  local o = find_officer(s, G.inspect_oid)
+  if not o then
+    put(5, 4, WARN .. "장수 정보를 찾을 수 없습니다. (ESC 닫기)" .. RESET)
+    return
+  end
+  local d = o.def or {}
+  local fcol = o.fid and fc(o.fid) or DIM
+  local fname = (o.fid and s.factions[o.fid] and s.factions[o.fid].name) or "무소속"
+  local cname = (o.city and data().cities[o.city] and data().cities[o.city].name) or "미상"
+  local zi_str = (d.zi and d.zi ~= "") and (" (자 " .. d.zi .. ")") or ""
+  local age_str = d.born and ((s.year - d.born) .. "세") or "미상"
+  local wound_str = (o.wound and o.wound > 0) and ("부상 " .. o.wound .. "턴") or "건강"
+  put(4, 4, BOLD .. GOLD .. "장수 상세 — " .. (d.name or o.id) .. zi_str .. RESET)
+  put(6, 4, fcol .. "소속: " .. fname .. "세력" .. RESET .. "   거처: " .. cname .. "   상태: " .. tostring(o.status or "alive"))
+  put(7, 4, WHITE .. string.format("나이: %s   충성도: %d   공적: %d   컨디션: %s", age_str, o.loyal or 0, o.xp or 0, wound_str) .. RESET)
+  put(9, 4, DIM .. officer_profile(o, s) .. RESET)
+  put(11, 4, string.format("통솔 %3d  %s", d.ldr or 0, stat_bar_ascii(d.ldr, 20)))
+  put(12, 4, string.format("무력 %3d  %s", d.war or 0, stat_bar_ascii(d.war, 20)))
+  put(13, 4, string.format("지력 %3d  %s", d.int or 0, stat_bar_ascii(d.int, 20)))
+  put(14, 4, string.format("정치 %3d  %s", d.pol or 0, stat_bar_ascii(d.pol, 20)))
+  put(15, 4, string.format("매력 %3d  %s", d.chr or 0, stat_bar_ascii(d.chr, 20)))
+  put(18, 4, DIM .. "[↑↓/jk] 이전·다음 장수   [ESC/Enter/클릭] 닫기   [Q] 종료" .. RESET)
+end
+
 local function draw_play()
   if G.mode == "map" then draw_map(); return end
+  if G.mode == "inspect" then draw_inspect(); return end
   local s = G.s
   draw_common_head()
 
-  -- city list rows 4..
+  -- city list starts at row 5 (strictly clear of 2-row header bar, M-FIXBAR)
   local ids = city_list_ids()
   G.sel_list = ids
   if G.sel > #ids then G.sel = #ids end
-  local maxrows = math.max(4, math.min(G.rows - 8, 24))
+  local maxrows = math.max(4, math.min(G.rows - 10, 24))
+  put(4, LIST_X, BOLD .. GOLD .. "보유 도시" .. RESET)
   for i = 1, math.min(#ids, maxrows) do
     local cid = ids[i]
     local c = s.cities[cid]
     local d = data().cities[cid]
-    local y = 3 + i
+    local y = 4 + i
     local mark = (i == G.sel) and (G.mode == "play" and OKC or DIM) or WHITE
     put(y, LIST_X, (i == G.sel) and "▸" or " ")
     put(y, LIST_X + 1, mark .. pad(d.name, 12) .. RESET
@@ -726,10 +906,10 @@ local function draw_play()
         .. (c.used and (WARN .. " 완료") or ""))
   end
 
-  -- detail of selected city
+  -- detail of selected city (header at row 4, officers at rows 5..)
+  G.det_offs = {}
   local cid = ids[G.sel]
   if cid then
-    local c = s.cities[cid]
     local offs = {}
     local nwound = 0
     for _, o in ipairs(s.officers) do
@@ -737,9 +917,11 @@ local function draw_play()
     end
     for _, o in ipairs(engine.officers_of(s, cid)) do offs[#offs+1] = o end
     table.sort(offs, function(a, b) return a.def.war > b.def.war end)
-    local y = 3
+    G.det_offs = offs
+    local y = 4
     put(y, DET_X, BOLD .. WHITE .. data().cities[cid].name .. " 주둔 " .. #offs .. "명"
-        .. (nwound > 0 and (WARN .. " 부상 " .. nwound .. "명" .. RESET) or "") .. RESET)
+        .. (nwound > 0 and (WARN .. " 부상 " .. nwound .. "명" .. RESET) or "")
+        .. DIM .. " (클릭/i 상세)" .. RESET)
     for j = 1, math.min(#offs, 12) do
       local o = offs[j]
       local loy = o.loyal
@@ -749,8 +931,8 @@ local function draw_play()
     end
   end
 
-  -- command help / mode panels
-  local y = 3
+  -- command help / mode panels (header at row 4, clear of header bar)
+  local y = 4
   if G.mode == "play" then
     put(y, CMD_X, BOLD .. GOLD .. "명령" .. RESET); y = y + 1
     for _, h in ipairs({
@@ -759,8 +941,8 @@ local function draw_play()
       "c  상업        g  축성",
       "a  공격        d  외교",
       "t  턴 종료     w  병량 수송",
-      "m  전략 지도",
-      "S  저장   L  불러오기",
+      "m  전략 지도   i  장수 상세",
+      "S  저장   L  불러오기   Q  종료",
     }) do put(y, CMD_X, WHITE .. h .. RESET); y = y + 1 end
     if G.msg ~= "" then put(y + 1, CMD_X, OKC .. clip(G.msg, 48) .. RESET) end
   elseif G.mode == "attack" then
@@ -784,6 +966,9 @@ local function draw_play()
           .. DIM .. "  도시" .. #engine.cities_of(s, fid) .. " 병" .. engine.troops_of_fid(s, fid) .. RESET)
     end
     put(y + 13, CMD_X, DIM .. "a 동맹  t 휴전  w 선전포고  Esc 취소" .. RESET)
+  elseif G.mode == "quit_confirm" then
+    put(y, CMD_X, BOLD .. WARN .. "종료하시겠습니까? (Y/N)" .. RESET)
+    put(y + 1, CMD_X, DIM .. "Y 예(탭 닫기)  /  N·Esc 아니오" .. RESET)
   elseif G.mode == "msg" then
     put(y, CMD_X, BOLD .. WARN .. "!" .. RESET .. " " .. WARN .. clip(G.msg, 46) .. RESET)
     put(y + 1, CMD_X, DIM .. "아무 키나" .. RESET)
@@ -800,8 +985,8 @@ local function draw_play()
 end
 
 local function draw_start()
-  put(2, 4, BOLD .. GOLD .. "R O T T K - 2   천하포무" .. RESET)
-  put(3, 4, DIM .. "삼국지풍 대전략 시뮬레이션 — pyro 워크에어 플러그인" .. RESET)
+  put(2, 4, BOLD .. GOLD .. "V ROTTK   (V삼국지)" .. RESET)
+  put(3, 4, DIM .. "벡터 그래픽 삼국지 대전략 시뮬레이션 — pyro 워크에어 플러그인" .. RESET)
   put(5, 4, WHITE .. "세력을 선택하세요 (1-9,0,Q,W):" .. RESET)
   for i, fid in ipairs(FACTION_ORDER) do
     local f = data().scenario.factions[fid]
@@ -891,7 +1076,7 @@ local function load_game()
   if not pyro.fs then set_msg("pyro.fs 권한 없음") return end
   local path = pyro.fs.join(pyro.fs.config_dir(), SAVE_NAME)
   local txt = pyro.fs.read_text(path)
-  if not txt or txt == "" then set_msg("セーブなし") return end
+  if not txt or txt == "" then set_msg("저장 파일 없음") return end
   local okl, ns = pcall(engine.load_str, data(), txt)
   if okl and ns then G.s = ns; G.mode = "play"; G.sel = 1; set_msg("불러오기") else set_msg("불러오기 실패") end
 end
@@ -931,6 +1116,34 @@ local function on_key(k, c)
     return
   end
 
+  if G.mode == "quit_confirm" then
+    if k == "char" and (c == "y" or c == "Y") or k == "enter" then
+      close_tab()
+    elseif k == "char" and (c == "n" or c == "N") or k == "esc" then
+      G.mode = G.prev_mode or "play"
+    end
+    return
+  end
+
+  if G.mode == "inspect" then
+    if k == "esc" or k == "enter" or (k == "char" and (c == "i" or c == "I")) then
+      G.mode = "play"
+    elseif k == "char" and (c == "q" or c == "Q") then
+      G.prev_mode = "inspect"; G.mode = "quit_confirm"
+    elseif k == "up" or (k == "char" and c == "k") then
+      local offs = G.det_offs or {}
+      for i, o in ipairs(offs) do
+        if o.id == G.inspect_oid and i > 1 then G.inspect_oid = offs[i - 1].id; break end
+      end
+    elseif k == "down" or (k == "char" and c == "j") then
+      local offs = G.det_offs or {}
+      for i, o in ipairs(offs) do
+        if o.id == G.inspect_oid and i < #offs then G.inspect_oid = offs[i + 1].id; break end
+      end
+    end
+    return
+  end
+
   if G.mode == "msg" then G.mode = "play"; G.msg = "" end
 
   if G.mode == "map" then
@@ -940,6 +1153,7 @@ local function on_key(k, c)
     elseif k == "right" then map_move("right")
     elseif k == "esc" then G.mode = "play"
     elseif k == "char" and (c == "m" or c == "M") then G.mode = "play"
+    elseif k == "char" and (c == "q" or c == "Q") then G.prev_mode = "map"; G.mode = "quit_confirm"
     elseif k == "char" and (c == "a" or c == "A") then
       local cid = G.map_cur
       local c2 = s.cities[cid]
@@ -992,6 +1206,16 @@ local function on_key(k, c)
       elseif c == "g" then do_cmd("fortify", { city = cid })
       elseif c == "a" then if cid then build_attack(cid) else set_msg("도시를 선택하세요") end
       elseif c == "m" then G.map_cur = cid; G.mode = "map"
+      elseif c == "i" or c == "I" then
+        local offs = G.det_offs or {}
+        if #offs > 0 then
+          G.inspect_oid = offs[1].id
+          G.mode = "inspect"
+        else
+          set_msg("주둔 장수가 없습니다")
+        end
+      elseif c == "q" or c == "Q" then
+        G.prev_mode = "play"; G.mode = "quit_confirm"
       elseif c == "d" then build_diplo()
       elseif c == "t" then end_turn()
       elseif c == "S" then save_game()
@@ -1056,18 +1280,28 @@ local function on_mouse(ev)
     if best then G.map_cur = best end
     return
   end
-  if ev.row >= 4 and ev.row <= 3 + #G.sel_list and ev.col <= LIST_X + LIST_W then
-    G.sel = ev.row - 3
+  if G.mode == "inspect" then
+    if ev.type == "press" then G.mode = "play" end
+    return
+  end
+  if G.mode == "quit_confirm" then
+    return
+  end
+  if ev.row >= 5 and ev.row <= 4 + #G.sel_list and ev.col <= LIST_X + LIST_W then
+    G.sel = ev.row - 4
     if G.mode == "msg" then G.mode = "play" end
-  elseif G.mode == "attack" and ev.row >= 4 then
-    local i = ev.row - 4 + 1
+  elseif ev.row >= 5 and ev.row <= 4 + math.min(#G.det_offs, 12) and ev.col >= DET_X and ev.col <= DET_X + DET_W then
+    local o = G.det_offs[ev.row - 4]
+    if o then G.inspect_oid = o.id; G.mode = "inspect" end
+  elseif G.mode == "attack" and ev.row >= 5 then
+    local i = ev.row - 5 + 1
     if i <= #G.atk_list then G.atk_sel = i
       local lead = engine.best(s, G.atk_from, "war") or engine.best(s, G.atk_from, "ldr")
       local r = engine.command(s, { type = "attack", from = G.atk_from, to = G.atk_list[i], lead = lead and lead.id, fid = s.player_fid })
       G.mode = "play"; set_msg(r.msg or "출병")
     end
-  elseif G.mode == "diplo" and ev.row >= 4 then
-    local i = ev.row - 4 + 1
+  elseif G.mode == "diplo" and ev.row >= 5 then
+    local i = ev.row - 5 + 1
     if i <= #G.dip_list then G.dip_sel = i end
   end
 end
@@ -1078,6 +1312,8 @@ local function px_after_flush()
   if not G.tab or not G.px_on then return end
   if G.s and G.mode == "map" then
     M.px_frame()
+  elseif G.s and G.mode == "inspect" then
+    M.px_inspect()
   elseif G.s then
     M.px_city_header()
   else
@@ -1094,7 +1330,7 @@ function M.open()
   if G.tab then return G.tab end
   G.tab = pyro.tui.open {
     kind = "workarea",
-    title = "ROTTK-2",
+    title = "V ROTTK",
     cols = 150, rows = 44,
     context = "workarea.rottk2",
     on_input = function(id, bytes)
@@ -1128,7 +1364,7 @@ end
 if pyro and pyro.command then
   -- runtime signature (src/lua_vm.rs): pyro.command(name, fn, desc);
   -- bare name is auto-qualified to "rottk2:play" by the host.
-  pyro.command("play", function() M.open() end, "ROTTK-2: Play")
+  pyro.command("play", function() M.open() end, "V ROTTK: Play")
 end
 
 return M

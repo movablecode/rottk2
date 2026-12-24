@@ -42,9 +42,9 @@ end
 local tab = M.open()
 assert(tab == "tab1", "open returns tab id")
 assert(mock_cmds["rottk2:play"], "command registered")
-assert(mock_cmds["rottk2:play"].title == "ROTTK-2: Play")
+assert(mock_cmds["rottk2:play"].title == "V ROTTK: Play")
 local frame = writes[#writes]
-assert(frame:find("R O T T K"), "start screen title")
+assert(frame:find("V ROTTK"), "start screen title")
 print("ok: start screen")
 
 -- 2. select cao (6), historic cycle h twice -> 歴史(2), then enter
@@ -127,21 +127,55 @@ assert(M.G.msg:find("불러오기") and not M.G.msg:find("실패"), "load msg: "
 assert(M.G.s.factions.cao.gold == gold_before, "gold preserved after load")
 print("ok: save/load roundtrip")
 
--- 9. mouse click on city list (caó has 1 city -> row 4 selects idx 1; out-of-range stays)
-mouse(4, 10, "release")
-assert(M.G.sel == 1, "mouse row 4 -> sel 1, got " .. M.G.sel)
+-- 9. mouse click on city list (row 5 selects idx 1; out-of-range stays)
+mouse(5, 10, "release")
+assert(M.G.sel == 1, "mouse row 5 -> sel 1, got " .. M.G.sel)
 mouse(50, 10, "release") -- ignored
 assert(M.G.sel == 1, "out-of-range ignored")
 
+-- 9b. officer inspect (M-INSPECT)
+key("i")
+assert(M.G.mode == "inspect", "i opens inspect mode, got " .. M.G.mode)
+assert(M.G.inspect_oid ~= nil, "inspect_oid set")
+local inspect_frame = writes[#writes]
+assert(inspect_frame:find("장수 상세"), "inspect header rendered")
+key("\27[B") -- next officer (safe even if only 1)
+key("\27")
+assert(M.G.mode == "play", "esc closes inspect")
+-- click officer row 5 in DET_X panel
+if #M.G.det_offs > 0 then
+  mouse(5, 58, "press")
+  assert(M.G.mode == "inspect", "clicking officer opens inspect")
+  mouse(10, 10, "press")
+  assert(M.G.mode == "play", "clicking closes inspect")
+end
+print("ok: officer inspect")
+
+-- 9c. quit confirm (M-QUIT)
+key("q")
+assert(M.G.mode == "quit_confirm", "q opens quit_confirm")
+local quit_frame = writes[#writes]
+assert(quit_frame:find("종료하시겠습니까"), "quit confirm prompt rendered")
+key("n")
+assert(M.G.mode == "play", "n cancels quit_confirm")
+print("ok: quit confirm cancel")
+
 -- 10. resize then draw without errors
 mock_opts.on_resize("tab1", 100, 30)
-mock_opts.on_mouse({ row = 4, col = 5, type = "press" })
+mock_opts.on_mouse({ row = 5, col = 5, type = "press" })
 print("ok: resize + mouse redraw")
 
 -- 11. many frames for escapes/purity
 for i = 1, 50 do key("j") end
 key("t"); if M.G.mode == "msg" then M.G.mode = "play" end
 print("ok: frame loop stable")
+
+-- 11b. quit confirm yes closes tab
+key("Q")
+assert(M.G.mode == "quit_confirm", "Q opens quit_confirm")
+key("y")
+assert(M.G.tab == nil, "y closes tab")
+print("ok: quit confirm yes")
 
 -- 12. close
 mock_opts.on_close("tab1")

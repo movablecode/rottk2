@@ -1,7 +1,7 @@
 {
   name: "rottk2"
-  version: "0.7.2"
-  description: "ROTTK-2 — 三國志風_lazy grand strategy TUI (KOEI SG2 benchmark, original evolution)"
+  version: "0.7.3"
+  description: "V ROTTK — vector-graphics Three Kingdoms grand strategy for pyro"
   author: "billycrew"
   min_pyro: "0.7.2"
   entry: "init.lua"
@@ -14,7 +14,7 @@
   }
 
   commands: {
-    { id: "rottk2:play", desc: "ROTTK-2: Play" }
+    { id: "rottk2:play", desc: "V ROTTK: Play" }
   }
 
   permissions: {
