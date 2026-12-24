@@ -470,7 +470,17 @@ local _plugin_dir_cache = nil
 local function plugin_dir()
   if _plugin_dir_cache ~= nil then return _plugin_dir_cache end
   local dir = nil
-  if package and package.searchpath then
+  -- 1. Prefer debug.getinfo source (works in LuaJIT/Lua 5.1 where package.searchpath may be absent)
+  if debug and type(debug.getinfo) == "function" then
+    local info = debug.getinfo(1, "S")
+    local src = info and info.source
+    if type(src) == "string" and src:sub(1, 1) == "@" then
+      local p = src:sub(2)
+      dir = p:match("^(.*)[/\\][^/\\]+$")
+    end
+  end
+  -- 2. Fallback: package.searchpath (Lua 5.2+ / LuaJIT with 5.2 compat)
+  if (not dir or dir == "") and package and type(package.searchpath) == "function" then
     local ok, p = pcall(package.searchpath, "data.cities", package.path)
     if ok and type(p) == "string" then
       dir = p:match("^(.*)[/\\]data[/\\]cities%.lua$")
