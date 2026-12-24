@@ -285,6 +285,9 @@ function M.battle(s, from, to, lead)
     local aw2 = aw + rnd(s)*14
     local dw2 = dw + rnd(s)*14
     res.duel = { a = lead, b = genw.id, a_won = aw2 > dw2 }
+    local da, db = off(s, lead), off(s, genw.id)
+    log(s, string.format("一騎打ち：%s vs %s、%sが斬り勝つ", da and da.def.name or "?", genw.def.name,
+        res.duel.a_won and (da and da.def.name or "?") or genw.def.name), "war")
     if res.duel.a_won then d_str = d_str * 0.7 else a_str = a_str * 0.7 end
     atk_win = a_str > d_str
     -- the losing duellist pays a price (fate roll: death or wounds)
