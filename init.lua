@@ -281,10 +281,15 @@ local function draw_play()
   if cid then
     local c = s.cities[cid]
     local offs = {}
+    local nwound = 0
+    for _, o in ipairs(s.officers) do
+      if o.status == "alive" and o.city == cid and o.wound and o.wound > 0 then nwound = nwound + 1 end
+    end
     for _, o in ipairs(engine.officers_of(s, cid)) do offs[#offs+1] = o end
     table.sort(offs, function(a, b) return a.def.war > b.def.war end)
     local y = 3
-    put(y, DET_X, BOLD .. WHITE .. data().cities[cid].name .. " 在陣" .. #offs .. "名" .. RESET)
+    put(y, DET_X, BOLD .. WHITE .. data().cities[cid].name .. " 在陣" .. #offs .. "名"
+        .. (nwound > 0 and (WARN .. " 傷" .. nwound .. "名" .. RESET) or "") .. RESET)
     for j = 1, math.min(#offs, 12) do
       local o = offs[j]
       local loy = o.loyal

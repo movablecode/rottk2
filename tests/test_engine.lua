@@ -61,21 +61,17 @@ print(string.format("after 40 turns: year=%d turn=%d cao_cities=%d factions_aliv
   s.year, s.turn, #E.cities_of(s, "cao"),
   (function() local n=0 for _,f in pairs(s.factions) do if not f.dead then n=n+1 end end return n end)()))
 
--- captive fate smoke test: force-feed a captive
+-- captive fate smoke test on a FRESH state (40-turn sim may wipe the player faction now)
 local cap = { id="dummycap", name="TEST", zi="", born=0, died=0, camp="qun",
               ldr=50, war=50, int=50, pol=50, chr=50, hist=false }
-table.insert(data.officers, cap)
--- pick a faction that still exists after the 40-turn sim (wipes now actually happen)
-local home_fid, home_city
-for fid, f in pairs(s2.factions) do
-  if not f.dead then local cs = E.cities_of(s2, fid) if #cs > 0 then home_fid, home_city = fid, cs[1].id break end end
-end
-local o2 = { id="dummycap", fid=home_fid, city=home_city, loyal=80, status="alive", def=cap }
-table.insert(s2.officers, o2)
-o2.status = "captive"; o2.captor = "cao"; o2.orig_fid = home_fid; o2.city = nil; o2.fid = nil
-local fr = E.command(s2, { type = "fate", officer = "dummycap", fate = "release" })
+local s3 = E.new(data, nil, { player = "cao", historic = 0, seed = 5 })
+table.insert(data.officers, cap) -- for save roundtrip parity; s3 already built, no dup officer
+local o2 = { id="dummycap", fid="yuan", city="ye", loyal=80, status="alive", def=cap }
+table.insert(s3.officers, o2)
+o2.status = "captive"; o2.captor = "cao"; o2.orig_fid = "yuan"; o2.city = nil; o2.fid = nil
+local fr = E.command(s3, { type = "fate", officer = "dummycap", fate = "release" })
 assert(fr.ok, "release: " .. fr.msg)
-assert(o2.status == "alive" and o2.fid == home_fid, "released goes home")
+assert(o2.status == "alive" and o2.fid == "yuan", "released goes home")
 table.remove(data.officers)
 
 -- wounds/death system

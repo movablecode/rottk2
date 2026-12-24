@@ -232,6 +232,24 @@ local function settle_fate(s, oid, res, deadly)
   end
 end
 
+-- append fate outcome to a battle message (luck visible to player)
+local function fate_note(s, res)
+  local t = ""
+  if res.slain then
+    local o = off(s, res.slain)
+    if o then t = t .. "／" .. o.def.name .. "戦死" end
+  end
+  if res.wounded then
+    local o = off(s, res.wounded)
+    if o then t = t .. "／" .. o.def.name .. "重傷" end
+  end
+  if res.captured then
+    local o = off(s, res.captured)
+    if o then t = t .. "／" .. o.def.name .. "捕虜" end
+  end
+  return t
+end
+
 -- Battle: attacker from fid at city `from` attacks `to`. lead = officer id.
 -- Returns result table; mutates state. RNG affects outcome (dice 0.85..1.20).
 function M.battle(s, from, to, lead)
@@ -286,7 +304,7 @@ function M.battle(s, from, to, lead)
     local cap = capture_check(s, (gen or genw) and (gen or genw).id)
     if cap then settle_captive(s, A.fid, cap); res.captured = cap
     else settle_fate(s, (gen or genw) and (gen or genw).id, res, false) end
-    res.msg = string.format("%s 攻略成功（%s→%s）", B.id and DEF.cities[to].name, fa.name, "落城")
+    res.msg = string.format("%s 攻略成功（%s→落城）%s", DEF.cities[to].name, fa.name, fate_note(s, res))
     log(s, string.format("%s家、%sへ攻撃→%sを占領", fa.name, DEF.cities[from].name, DEF.cities[to].name), "war")
   else
     local lose_a = math.floor(A.troops * (0.45 + rnd(s)*0.30))
@@ -298,7 +316,7 @@ function M.battle(s, from, to, lead)
     else settle_fate(s, lead, res, false) end
     B.morale = math.min(100, B.morale + 5)
     log(s, string.format("%s家の%s、%sの守りを撃退", fb.name, DEF.cities[to].name, fa.name), "war")
-    res.msg = "撃退された"
+    res.msg = "撃退された" .. fate_note(s, res)
   end
   -- war state on
   fa.wars[B.fid] = true; fb.wars[A.fid] = true

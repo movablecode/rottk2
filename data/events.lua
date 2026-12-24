@@ -144,6 +144,66 @@ local EVENTS = {
       if alive_fid(s, "sun") then buff_all(s, "sun", 300, 15, 8) end
       if alive_fid(s, "liubiao") then buff_all(s, "liubiao", 200, 10, 5) end
     end },
+
+  -- ---- 後半期 ----
+  { id="qianling", year=191, month=11, hist=1,
+    text="界橋の戦い。公孫瓚の白馬義従が袁紹軍を破る。",
+    cond=function(s) return alive_fid(s, "gongsun") and alive_fid(s, "yuan") end,
+    effect=function(s)
+      buff_all(s, "gongsun", 0, 8, 3)
+      damage_fid(s, "yuan", 0.08, 8)
+    end },
+  { id="lvbu_puyang", year=194, month=8, hist=1,
+    text="呂布、兗州に反乱し濮陽を奪う。曹操の根拠が揺らぐ。",
+    cond=function(s) return alive_fid(s, "cao") end,
+    effect=function(s)
+      damage_fid(s, "cao", 0.12, 10)
+    end },
+  { id="sun_ce", year=195, month=1, hist=1,
+    text="孫策、父の旧部を収め江東へ渡り、江東の基業を開く。",
+    cond=function(s) return alive_fid(s, "sun") end,
+    effect=function(s)
+      buff_all(s, "sun", 200, 12, 6)
+    end },
+  { id="zhangxiu", year=196, month=12, hist=1,
+    text="張繡、宛で曹操に降る。荊州の道が開ける。",
+    cond=function(s) return alive_fid(s, "cao") end,
+    effect=function(s)
+      buff_all(s, "cao", 100, 6, 3)
+    end },
+  { id="yuanshu_fuhan", year=197, month=3, hist=2,
+    text="袁術、寿春で帝号を称す。内外の非難一気に高まる。",
+    cond=function(s) return alive_fid(s, "yuanshu") end,
+    effect=function(s)
+      buff_all(s, "yuanshu", -200, -15, -12)
+    end },
+  { id="xiapi_fall", year=199, month=1, hist=1,
+    text="下邳が落ち呂布誅される。徐州の地図が塗り替わる。",
+    cond=function(s) return alive_fid(s, "cao") end,
+    effect=function(s)
+      buff_all(s, "cao", 0, 8, 4)
+      if alive_fid(s, "tao") then damage_fid(s, "tao", 0.15, 12) end
+    end },
+  { id="baima", year=200, month=3, hist=1,
+    text="白馬の戦い。関羽が顔良を斬り、袁紹軍の鋭気がくじれる。",
+    cond=function(s) return alive_fid(s, "cao") and alive_fid(s, "yuan") end,
+    effect=function(s)
+      buff_all(s, "cao", 0, 8, 0)
+      damage_fid(s, "yuan", 0.08, 8)
+    end },
+  { id="lusu_death", year=217, month=11, hist=1,
+    text="魯粛が逝き、荊州の和議がほころびる。",
+    cond=function(s) return alive_fid(s, "sun") end,
+    effect=function(s)
+      buff_all(s, "sun", 0, -10, -5)
+    end },
+  { id="ruxu", year=213, month=1, hist=1,
+    text="濡須口の戦い。孫権が曹操の水軍を退ける。",
+    cond=function(s) return alive_fid(s, "sun") and alive_fid(s, "cao") end,
+    effect=function(s)
+      buff_all(s, "sun", 0, 6, 3)
+      damage_fid(s, "cao", 0.10, 8)
+    end },
 }
 
 return EVENTS
