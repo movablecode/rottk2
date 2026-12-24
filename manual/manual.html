@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>V ROTTK — 벡터 삼국지 공식 매뉴얼 v1</title>
+<title>V ROTTK — 벡터 삼국지 공식 매뉴얼 v1.1</title>
 <style>
 @page {
   size: A4;
@@ -399,17 +399,18 @@ ul.clean li {
       <li><span><b>제3장</b> 플레이 절차와 내정 명령</span><span class="pg">06</span></li>
       <li><span><b>제4장</b> 외교와 세력 운영</span><span class="pg">07</span></li>
       <li><span><b>제5장</b> 장수 능력치와 충성도</span><span class="pg">08</span></li>
-      <li><span><b>제5장</b> 주요 인물 초상화 도감</span><span class="pg">09</span></li>
-      <li><span><b>제6장</b> 전투 판정과 역사 이벤트</span><span class="pg">10</span></li>
-      <li><span><b>제7장</b> 조작키 및 마우스 안내</span><span class="pg">11</span></li>
-      <li><span><b>제8장</b> 초심자 공략 가이드 및 자주 묻는 질문</span><span class="pg">12</span></li>
+      <li><span><b>제5장</b> 장수 상세 화면 (인스펙트)</span><span class="pg">09</span></li>
+      <li><span><b>제5장</b> 주요 인물 초상화 도감</span><span class="pg">10</span></li>
+      <li><span><b>제6장</b> 전투 판정과 역사 이벤트</span><span class="pg">11</span></li>
+      <li><span><b>제7장</b> 조작키 및 마우스 안내</span><span class="pg">12</span></li>
+      <li><span><b>제8장</b> 초심자 공략 가이드 및 자주 묻는 질문</span><span class="pg">13</span></li>
     </ul>
 
     <div class="box" style="margin-top:8mm;">
       <div class="box-title">실행 안내</div>
       파이로 명령 팔레트에서 <b>rottk2:play</b>를 실행하면 워크에어 탭으로 V ROTTK가 열립니다. 시작 화면에서 세력을 고르고 역사 이벤트 단계를 선택한 뒤 <span class="keycap">Enter</span>를 누르면 189년 봄부터 게임이 시작됩니다.
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>02</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>02</span></div>
   </div></div>
 </section>
 
@@ -445,7 +446,7 @@ ul.clean li {
       <tr><td>유언</td><td>유언</td><td>성도</td><td>2,400</td><td>익주 깊숙한 지형, 안정적 내정 기반</td></tr>
       <tr><td>사섭</td><td>사섭</td><td>교지</td><td>1,400</td><td>남방 외곽 3도시, 느긋한 장기 운영</td></tr>
     </table>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>03</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>03</span></div>
   </div></div>
 </section>
 
@@ -485,7 +486,7 @@ ul.clean li {
       <div class="box-title">지도에서 바로 할 수 있는 행동</div>
       내 소유 도시를 고른 뒤 <span class="keycap">Enter</span>를 누르면 해당 도시의 내정 화면으로 돌아갑니다. <span class="keycap">a</span>를 누르면 인접 적 도시 목록이 열려 곧바로 공격 출병을 준비할 수 있습니다.
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>04</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>04</span></div>
   </div></div>
 </section>
 
@@ -505,11 +506,11 @@ ul.clean li {
     <div class="grid-3">
       <div class="box">
         <div class="box-title">상단 헤더 띠</div>
-        세력명, 연도, 계절, 금, 보유 도시 수와 현재 선택한 도시의 병력·농림·상업·축성·충성 수치를 보여 줍니다.
+        세력명, 연도, 계절, 금, 보유 도시 수, 종료 안내(종료: Q)와 선택 도시의 병력·농림·상업·축성·충성을 1~2행에 깔끔하게 표시합니다.
       </div>
       <div class="box">
         <div class="box-title">도시 목록 · 장수 표</div>
-        좌측에 내 영토 목록과 행동 완료 여부가 표시되며, 중앙에는 해당 도시 주둔 장수들이 무력 순으로 정렬됩니다.
+        좌측에 내 영토 목록과 행동 완료 여부가 표시되며, 중앙에는 해당 도시 주둔 장수들이 무력 순으로 정렬됩니다. 장수 행을 클릭하거나 <span class="keycap">i</span>를 누르면 상세 화면이 열립니다.
       </div>
       <div class="box">
         <div class="box-title">초상화 카드 · 명령 패널</div>
@@ -519,7 +520,7 @@ ul.clean li {
 
     <h3>로그 줄 읽는 법</h3>
     <p>화면 하단 5줄에는 최근에 일어난 전투, 외교, 이벤트, 경고 기록이 연도/월과 함께 표시됩니다. 붉은색은 전투·경고, 금색은 역사 이벤트, 초록색은 외교 소식을 뜻합니다.</p>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>05</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>05</span></div>
   </div></div>
 </section>
 
@@ -555,7 +556,7 @@ ul.clean li {
       <div class="box-title">담당 장수 자동 선발</div>
       내정 명령을 내릴 때 별도로 장수를 고르지 않아도, 엔진이 해당 도시에 주둔한 장수 중 명령에 가장 알맞은 능력치가 높은 장수를 자동으로 선발해 실행합니다.
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>06</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>06</span></div>
   </div></div>
 </section>
 
@@ -597,7 +598,7 @@ ul.clean li {
         플레이어 세력이 보유한 도시가 모두 함락되어 영토를 잃으면 게임에서 패배합니다.
       </div>
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>07</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>07</span></div>
   </div></div>
 </section>
 
@@ -630,11 +631,49 @@ ul.clean li {
       <div class="box-title">초상화 카드 보는 법</div>
       도시 화면 우측 상단에는 현재 도시에 주둔한 장수 중 능력치 합이 가장 높은 수석 장수의 목판화풍 초상화 카드가 표시됩니다. 카드에는 세력 색 띠, 이름, 자, 5대 능력치가 함께 인쇄되어 있어 한눈에 핵심 인재를 파악할 수 있습니다.
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>08</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>08</span></div>
   </div></div>
 </section>
 
-<!-- PAGE 9: CH 5 PORTRAIT GALLERY -->
+<!-- PAGE 9: CH 5 OFFICER INSPECT (v0.7.3) -->
+<section class="page">
+  <div class="frame"><div class="frame-inner">
+    <div class="pg-head"><span><b>제5장</b> 장수</span><span>상세 화면 (인스펙트)</span></div>
+    <div class="ch-kicker">CHAPTER 05-2</div>
+    <h2 class="ch-title">장수 상세 화면 (인스펙트)</h2>
+    <p class="lead">도시 내정 화면에서 주둔 장수 행을 클릭하거나 <span class="keycap">i</span> 키를 누르면 해당 장수의 대형 초상화 카드와 전체 능력치 막대를 한눈에 보는 상세 화면이 열립니다.</p>
+
+    <div class="shot">
+      <img src="file:///home/bc/.openclaw/workspace/rottk2/media/rottk2_inspect.png" alt="V ROTTK 장수 상세 화면">
+    </div>
+    <div class="cap">그림 3 · 장수 상세(인스펙트) 화면 — 대형 초상화 카드, 기본 신상, 5대 능력치 막대 및 조작 안내</div>
+
+    <div class="grid-3">
+      <div class="box">
+        <div class="box-title">신상 · 한 줄 프로필</div>
+        이름, 자, 소속 세력, 거처 도시, 활동 상태, 나이, 충성도, 공적, 부상 여부와 생몰 연대 기반의 한 줄 역할 설명을 함께 보여 줍니다.
+      </div>
+      <div class="box">
+        <div class="box-title">5대 능력치 막대</div>
+        통솔·무력·지력·정치·매력을 색상 막대와 숫자로 시각화해 장수의 강점과 적임 임무를 즉시 파악할 수 있습니다.
+      </div>
+      <div class="box">
+        <div class="box-title">텍스트 폴백 지원</div>
+        픽셀 레이어를 사용할 수 없는 환경에서도 동일한 신상 정보와 문자형 능력치 막대가 깔끔하게 표시됩니다.
+      </div>
+    </div>
+
+    <h3>상세 화면 조작</h3>
+    <ul class="clean">
+      <li><span class="keycap">↑</span>/<span class="keycap">↓</span> 또는 <span class="keycap">j</span>/<span class="keycap">k</span> — 같은 도시에 주둔 중인 이전·다음 장수로 즉시 이동합니다.</li>
+      <li><span class="keycap">Esc</span> / <span class="keycap">Enter</span> / <span class="keycap">i</span> / 화면 클릭 — 상세 화면을 닫고 내정 화면으로 복귀합니다.</li>
+      <li><span class="keycap">Q</span> — 종료 확인 프롬프트를 엽니다.</li>
+    </ul>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>09</span></div>
+  </div></div>
+</section>
+
+<!-- PAGE 10: CH 5 PORTRAIT GALLERY -->
 <section class="page">
   <div class="frame"><div class="frame-inner">
     <div class="pg-head"><span><b>제5장</b> 장수</span><span>주요 인물 초상화 도감</span></div>
@@ -715,7 +754,7 @@ ul.clean li {
           </div>
         </div>
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>09</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>10</span></div>
   </div></div>
 </section>
 
@@ -747,7 +786,7 @@ ul.clean li {
       <tr><td>1</td><td><b>준역사</b></td><td>기본값. 주요 역사 이벤트가 일정 확률로 발생해 긴장감과 변주를 함께 줍니다.</td></tr>
       <tr><td>2</td><td><b>역사</b></td><td>조건이 맞는 시기에 역사 이벤트가 확실하게 발생해 원전 흐름에 가까운 전개를 경험합니다.</td></tr>
     </table>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>10</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>11</span></div>
   </div></div>
 </section>
 
@@ -777,8 +816,14 @@ ul.clean li {
       <tr><td><span class="keycap">a</span> / <span class="keycap">Enter</span></td><td>내정 / 공격</td><td>공격 목록 열기 / 선택한 목표 도시로 출병</td></tr>
       <tr><td><span class="keycap">d</span> → <span class="keycap">a</span>/<span class="keycap">t</span>/<span class="keycap">w</span></td><td>외교</td><td>외교 패널 열기 → 동맹 / 휴전 / 선전포고</td></tr>
       <tr><td><span class="keycap">m</span></td><td>내정 ↔ 지도</td><td>전략 지도 열기 / 닫기</td></tr>
+      <tr><td><span class="keycap">i</span> / 장수 행 클릭</td><td>내정 ↔ 상세</td><td>장수 상세(인스펙트) 화면 열기</td></tr>
+      <tr><td><span class="keycap">↑</span>/<span class="keycap">↓</span> 또는 <span class="keycap">j</span>/<span class="keycap">k</span></td><td>상세</td><td>이전·다음 주둔 장수로 전환</td></tr>
+      <tr><td><span class="keycap">Esc</span> / <span class="keycap">Enter</span> / 클릭</td><td>상세</td><td>장수 상세 화면 닫기</td></tr>
       <tr><td><span class="keycap">t</span></td><td>내정</td><td>턴 종료 (다음 달·계절로 진행)</td></tr>
       <tr><td><span class="keycap">S</span> / <span class="keycap">L</span></td><td>내정</td><td>저장 / 불러오기 (대문자 Shift 조합)</td></tr>
+      <tr><td><span class="keycap">Q</span> / <span class="keycap">q</span></td><td>플레이 공통</td><td>종료 확인(“종료하시겠습니까? (Y/N)”) 열기</td></tr>
+      <tr><td><span class="keycap">Y</span> / <span class="keycap">Enter</span></td><td>종료 확인</td><td>게임 종료 (워크에어 탭 닫기)</td></tr>
+      <tr><td><span class="keycap">N</span> / <span class="keycap">Esc</span></td><td>종료 확인</td><td>종료 취소 후 이전 화면으로 복귀</td></tr>
       <tr><td><span class="keycap">Esc</span></td><td>공격 / 외교 / 지도</td><td>하위 패널 취소 후 내정 화면으로 복귀</td></tr>
     </table>
 
@@ -791,7 +836,7 @@ ul.clean li {
       <tr><td><span class="keycap">m</span> / <span class="keycap">Esc</span></td><td>전략 지도를 닫고 내정 화면으로 복귀</td></tr>
       <tr><td>마우스 클릭</td><td>지도에서 가장 가까운 도시 선택, 목록에서 도시·외교 대상 선택 및 공격 출병</td></tr>
     </table>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>11</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>12</span></div>
   </div></div>
 </section>
 
@@ -825,17 +870,17 @@ ul.clean li {
     <h3>자주 묻는 질문</h3>
     <table>
       <tr><th style="width:36%;">질문</th><th>답변</th></tr>
-      <tr><td>게임을 완전히 닫으려면?</td><td>시작 화면에서 <span class="keycap">Esc</span>를 누르거나 파이로 워크에어 탭 닫기 버튼을 사용하세요.</td></tr>
+      <tr><td>게임을 완전히 닫으려면?</td><td>플레이 중 <span class="keycap">Q</span>를 누르고 확인 문구(“종료하시겠습니까? (Y/N)”)에서 <span class="keycap">Y</span> 또는 <span class="keycap">Enter</span>를 누르세요. 시작 화면에서는 <span class="keycap">Esc</span>로 닫을 수 있습니다.</td></tr>
       <tr><td>저장 키를 눌렀는데 반응이 없어요.</td><td>소문자 <span class="keycap">s</span>가 아니라 대문자 <span class="keycap">S</span>(Shift+S)를 눌러야 저장됩니다. 불러오기도 대문자 <span class="keycap">L</span>입니다.</td></tr>
       <tr><td>“이 도시는 이번 턴에 이미 행동했습니다”</td><td>한 도시는 턴마다 한 번의 명령만 내릴 수 있습니다. <span class="keycap">t</span>로 턴을 종료하면 다시 명령할 수 있습니다.</td></tr>
       <tr><td>지도가 텍스트로만 보여요.</td><td>픽셀 레이어를 지원하는 파이로 환경에서 실행하면 채색 지형·도로·초상화 카드가 함께 표시됩니다.</td></tr>
     </table>
 
     <div class="box" style="margin-top:8mm; text-align:center;">
-      <b>V ROTTK · 벡터 삼국지 공식 매뉴얼 v1</b><br>
-      <span style="color:#6b5e46; font-size:8.2pt;">빌리크루 · 2026년 12월 발행 · 자체 제작 자산 및 파이로 런타임 기준</span>
+      <b>V ROTTK · 벡터 삼국지 공식 매뉴얼 v1.1 (v0.7.3 기준)</b><br>
+      <span style="color:#6b5e46; font-size:8.2pt;">빌리크루 · 2026년 12월 개정 · 자체 제작 자산 및 파이로 런타임 기준</span>
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1</span><span>12</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>13</span></div>
   </div></div>
 </section>
 
