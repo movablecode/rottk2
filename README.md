@@ -13,9 +13,14 @@ battles) in the spirit of Paradox titles.
 2. `Ctrl+Shift+P` → `rottk2:play`.
 3. Pick a faction (1–9, 0, Q, W), `h` cycles the historic dial 自由/準歴史/歴史, Enter.
 
-Keys in-game: `↑↓/j k` select city · `r` recruit `f` farm `c` trade `g` fortify ·
+Keys in-game: `↑↓/j k` select city · `m` strategic map (arrow/click move, `a` attack
+from map) · `r` recruit `f` farm `c` trade `g` fortify ·
 `a` attack `d` diplomacy (`a`lly/`t`ruce/`w`ar) · `w` send troops · `t` end turn ·
-`S` save `L` load · `Esc` back. Mouse: click city rows and attack targets.
+`S` save `L` load · `Esc` back. Mouse: click city rows, map nodes, attack targets.
+
+Battles carry luck (±dice), duels between 90+ warriors, death/wound fate of defeated
+commanders, capture/ransom of prisoners, and experience gains for winners — generals
+that survive many wars become legends. Fortifications crumble when a city changes hands.
 
 ## Layout
 
@@ -24,7 +29,7 @@ Keys in-game: `↑↓/j k` select city · `r` recruit `f` farm `c` trade `g` for
 - `data/cities.lua` — 28 都市 + adjacency graph.
 - `data/scenario189.lua` — 189年 漢室将顚: 11 factions, placements.
 - `data/officers.lua` — 222 武将 (stats: 統率/武勇/知力/政治/魅力).
-- `data/events.lua` — 史実イベント with `hist` gate (0 free / 1 semi / 2 strict).
+- `data/events.lua` — 24 史実イベント (189–217) with `hist` gate (0 free / 1 semi / 2 strict).
 
 ## Tests
 
