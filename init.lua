@@ -10,7 +10,7 @@ local M = {}
 
 local FACTION_ORDER = { "han", "dong", "gongsun", "yuan", "tao", "cao",
                         "yuanshu", "sun", "liubiao", "liuyan", "shixie" }
-local HIST_NAMES = { [0] = "自由", "準歴史", "歴史" }
+local HIST_NAMES = { [0] = "자유", "준역사", "역사" }
 local SAVE_NAME = "rottk2-save.lua"
 
 -- UI state -----------------------------------------------------------------
@@ -143,11 +143,11 @@ local LOGKIND = { war = WARN, event = GOLD, diplo = OKC, warn = WARN, info = WHI
 
 local function draw_common_head()
   local s = G.s
-  put(1, 1, BOLD .. fc(s.player_fid) .. "ROTTK-2 " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "家" .. RESET)
-  put(1, 12, DIM .. "天下布武" .. RESET)
-  put(2, 1, GOLD .. string.format("%d年 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
-      .. "  " .. WHITE .. "金" .. s.factions[s.player_fid].gold .. RESET)
-  put(2, 34, WHITE .. "都市" .. #engine.cities_of(s, s.player_fid) .. RESET)
+  put(1, 1, BOLD .. fc(s.player_fid) .. "ROTTK-2 " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET)
+  put(1, 12, DIM .. "천하포무" .. RESET)
+  put(2, 1, GOLD .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
+      .. "  " .. WHITE .. "금" .. s.factions[s.player_fid].gold .. RESET)
+  put(2, 34, WHITE .. "도시" .. #engine.cities_of(s, s.player_fid) .. RESET)
 end
 
 local function city_list_ids()
@@ -168,6 +168,65 @@ local function map_all_ids()
   table.sort(ids)
   return ids
 end
+
+local function fchex(fid)
+  local c = faction_color[fid] or { 110, 105, 95 }
+  return string.format("#%02x%02x%02x", c[1], c[2], c[3])
+end
+
+-- pixel-layer strategic map (v0.7): roads + faction discs under Hangul labels.
+-- Cell glyphs draw first; px shapes paint over them, so labels sit one row
+-- below each disc and the pixel pass only touches the map band.
+local function draw_map_px()
+  if not G.tab then return false end
+  local okpx, px = pcall(pyro.term.px, G.tab)
+  if not okpx or not px then return false end
+  local s = G.s
+  local ok = pcall(function()
+    px.clear()
+    local pw, ph = px.size()
+    local CW, CH = pw / G.cols, ph / G.rows
+    local function cx(c) local col, _ = map_xy(c); return (col - 1) * CW + CW * 0.5 end
+    local function cy(c) local _, row = map_xy(c); return (row - 1) * CH + CH * 0.5 end
+    -- frame
+    pcall(px.round_rect, CW * 1.5, CH * 5.2, CW * (G.cols - 3), CH * (G.rows - 13.4), 14, "#6b5d3f55", 2)
+    -- roads (unique adjacency pairs)
+    local seen = {}
+    local CD = data().cities
+    for a, ac in pairs(CD) do
+      for _, b in ipairs(ac.adj) do
+        local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
+        if not seen[key] and CD[b] then
+          seen[key] = true
+          pcall(px.polyline, { cx(ac), cy(ac), cx(CD[b]), cy(CD[b]) }, "#8d7a5a44", 2)
+        end
+      end
+    end
+    -- city discs: radius by population, color by faction; capitals ringed
+    for _, cid in ipairs(map_all_ids()) do
+      local c = s.cities[cid]
+      local d = CD[cid]
+      if c then
+        local x, y = cx(d), cy(d)
+        local r = 5 + (d.pop or 50) * 0.10
+        if c.fid then
+          pcall(px.fill_circle, x, y, r, fchex(c.fid))
+          local fd = s.factions[c.fid]
+          if fd and fd.capital == cid then
+            pcall(px.round_rect, x - r - 3, y - r - 3, (r + 3) * 2, (r + 3) * 2, r + 3, "#e8c86088", 2)
+          end
+        else
+          pcall(px.fill_circle, x, y, r, "#4a474077")
+        end
+        if cid == G.map_cur then
+          pcall(px.round_rect, x - r - 6, y - r - 6, (r + 6) * 2, (r + 6) * 2, r + 6, "#ffffffcc", 2)
+        end
+      end
+    end
+  end)
+  return ok
+end
+M.px_frame = draw_map_px
 
 local function map_move(dir)
   local CD = data().cities
@@ -193,7 +252,7 @@ local function draw_map()
   local s, CD = G.s, data().cities
   draw_common_head()
   if not G.map_cur or not CD[G.map_cur] then G.map_cur = cur_cid() or map_all_ids()[1] end
-  put(4, 1, BOLD .. GOLD .. "戦略地圖" .. RESET .. DIM .. "  ←↑↓→ 移動  Enter 自領を選択  a この都市から攻撃  m/Esc 閉じる" .. RESET)
+  put(4, 1, BOLD .. GOLD .. "전략 지도" .. RESET .. DIM .. "  ←↑↓→ 이동  Enter 내 영토 선택  a 이 도시에서 공격  m/Esc 닫기" .. RESET)
   local occ = {}
   local function take(row, x1, x2)
     occ[row] = occ[row] or {}
@@ -201,11 +260,13 @@ local function draw_map()
     for x = x1, x2 do occ[row][x] = true end
     return true
   end
-  -- city nodes first
+  -- city labels (one row under each pixel disc when the pixel map is on)
+  local use_px = G.px_on
   for _, cid in ipairs(map_all_ids()) do
     local c = s.cities[cid]
     if c then
       local col, row = map_xy(CD[cid])
+      if use_px then row = row + 1 end
       local colr = c.fid and fc(c.fid) or DIM
       local nm = CD[cid].name
       local mark = cid == G.map_cur and "▸" or " "
@@ -214,24 +275,26 @@ local function draw_map()
       end
     end
   end
-  -- adjacency lines through free cells
-  local seen = {}
-  for a, ac in pairs(CD) do
-    for _, b in ipairs(ac.adj) do
-      local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
-      if not seen[key] and CD[b] then
-        seen[key] = true
-        local bc = CD[b]
-        local x1, y1 = map_xy(ac)
-        local x2, y2 = map_xy(bc)
-        local steps = math.max(math.abs(x2 - x1), math.abs(y2 - y1))
-        if steps > 2 then
-          local g = (math.abs(x2 - x1) > 2 * math.abs(y2 - y1)) and "─"
-            or (math.abs(y2 - y1) > 2 * math.abs(x2 - x1) and "│" or "·")
-          for i = 2, steps - 2 do
-            local px = x1 + math.floor((x2 - x1) * i / steps)
-            local py = y1 + math.floor((y2 - y1) * i / steps)
-            if take(py, px, px) then put(py, px, DIM .. g .. RESET) end
+  -- text-mode adjacency lines only when the pixel layer is unavailable
+  if not use_px then
+    local seen = {}
+    for a, ac in pairs(CD) do
+      for _, b in ipairs(ac.adj) do
+        local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
+        if not seen[key] and CD[b] then
+          seen[key] = true
+          local bc = CD[b]
+          local x1, y1 = map_xy(ac)
+          local x2, y2 = map_xy(bc)
+          local steps = math.max(math.abs(x2 - x1), math.abs(y2 - y1))
+          if steps > 2 then
+            local g = (math.abs(x2 - x1) > 2 * math.abs(y2 - y1)) and "─"
+              or (math.abs(y2 - y1) > 2 * math.abs(x2 - x1) and "│" or "·")
+            for i = 2, steps - 2 do
+              local pxx = x1 + math.floor((x2 - x1) * i / steps)
+              local pyy = y1 + math.floor((y2 - y1) * i / steps)
+              if take(pyy, pxx, pxx) then put(pyy, pxx, DIM .. g .. RESET) end
+            end
           end
         end
       end
@@ -241,16 +304,19 @@ local function draw_map()
   local cid = G.map_cur
   local c = s.cities[cid]
   if c then
-    local own = c.fid and s.factions[c.fid].name or "野"
+    local own = c.fid and s.factions[c.fid].name or "무주"
     local colr = c.fid and fc(c.fid) or DIM
     put(G.rows - 6, 1, BOLD .. colr .. CD[cid].name .. " " .. own .. RESET
-        .. WHITE .. string.format("  兵%d 農%d 商%d 城%d", c.troops, c.farm, c.trade, c.defi) .. RESET)
+        .. WHITE .. string.format("  병%d 농%d 상%d 성%d", c.troops, c.farm, c.trade, c.defi) .. RESET)
     local adjn = {}
     for _, n in ipairs(CD[cid].adj) do
       local oc = s.cities[n]
       adjn[#adjn+1] = (oc and oc.fid == s.player_fid and OKC or "") .. CD[n].name .. (oc and oc.fid == s.player_fid and RESET or "")
     end
-    put(G.rows - 5, 1, DIM .. "隣接: " .. RESET .. table.concat(adjn, " "))
+    put(G.rows - 5, 1, DIM .. "인접: " .. RESET .. table.concat(adjn, " "))
+  end
+  if use_px then
+    put(G.rows - 7, 1, DIM .. "원 = 도시 (크기=인구, 색=세력) · 금색 테두리 = 거점 · 흰 테두리 = 선택" .. RESET)
   end
 end
 
@@ -272,8 +338,8 @@ local function draw_play()
     local mark = (i == G.sel) and (G.mode == "play" and OKC or DIM) or WHITE
     put(y, LIST_X, (i == G.sel) and "▸" or " ")
     put(y, LIST_X + 1, mark .. pad(d.name, 12) .. RESET
-        .. DIM .. string.format("兵%6d 農%d商%d城%d 信%d", c.troops, c.farm, c.trade, c.defi, c.morale) .. RESET
-        .. (c.used and (WARN .. " 済") or ""))
+        .. DIM .. string.format("병%6d 농%d 상%d 성%d 충%d", c.troops, c.farm, c.trade, c.defi, c.morale) .. RESET
+        .. (c.used and (WARN .. " 완료") or ""))
   end
 
   -- detail of selected city
@@ -288,55 +354,55 @@ local function draw_play()
     for _, o in ipairs(engine.officers_of(s, cid)) do offs[#offs+1] = o end
     table.sort(offs, function(a, b) return a.def.war > b.def.war end)
     local y = 3
-    put(y, DET_X, BOLD .. WHITE .. data().cities[cid].name .. " 在陣" .. #offs .. "名"
-        .. (nwound > 0 and (WARN .. " 傷" .. nwound .. "名" .. RESET) or "") .. RESET)
+    put(y, DET_X, BOLD .. WHITE .. data().cities[cid].name .. " 주둔 " .. #offs .. "명"
+        .. (nwound > 0 and (WARN .. " 부상 " .. nwound .. "명" .. RESET) or "") .. RESET)
     for j = 1, math.min(#offs, 12) do
       local o = offs[j]
       local loy = o.loyal
       local col = loy < 45 and WARN or (loy > 80 and OKC or WHITE)
-      put(y + j, DET_X, pad(o.def.name, 10) .. col .. string.format("忠%-3d", loy) .. RESET
-          .. DIM .. string.format("統%2d武%2d知%2d政%2d魅%2d", o.def.ldr, o.def.war, o.def.int, o.def.pol, o.def.chr) .. RESET)
+      put(y + j, DET_X, pad(o.def.name, 10) .. col .. string.format("충%-3d", loy) .. RESET
+          .. DIM .. string.format("통%2d 무%2d 지%2d 정%2d 매%2d", o.def.ldr, o.def.war, o.def.int, o.def.pol, o.def.chr) .. RESET)
     end
   end
 
   -- command help / mode panels
   local y = 3
   if G.mode == "play" then
-    put(y, CMD_X, BOLD .. GOLD .. "指令" .. RESET); y = y + 1
+    put(y, CMD_X, BOLD .. GOLD .. "명령" .. RESET); y = y + 1
     for _, h in ipairs({
-      "↑↓/j k  都市選択",
-      "r  募兵        f  農業",
-      "c  商業        g  城防",
-      "a  攻撃        d  外交",
-      "t  ターン終了  w  兵糧送付",
-      "m  戦略地図",
-      "S  保存   L  読込",
+      "↑↓/j k  도시 선택",
+      "r  징병        f  농림",
+      "c  상업        g  축성",
+      "a  공격        d  외교",
+      "t  턴 종료     w  병량 수송",
+      "m  전략 지도",
+      "S  저장   L  불러오기",
     }) do put(y, CMD_X, WHITE .. h .. RESET); y = y + 1 end
     if G.msg ~= "" then put(y + 1, CMD_X, OKC .. clip(G.msg, 48) .. RESET) end
   elseif G.mode == "attack" then
-    put(y, CMD_X, BOLD .. WARN .. "攻撃目標 " .. data().cities[G.atk_from].name .. " →" .. RESET); y = y + 1
+    put(y, CMD_X, BOLD .. WARN .. "공격 목표 " .. data().cities[G.atk_from].name .. " →" .. RESET); y = y + 1
     for i = 1, math.min(#G.atk_list, 18) do
       local nc = s.cities[G.atk_list[i]]
-      local fn = nc.fid and s.factions[nc.fid].name or "野"
+      local fn = nc.fid and s.factions[nc.fid].name or "무주"
       put(y + i, CMD_X, (i == G.atk_sel and "▸" or " ")
           .. (nc.fid and fc(nc.fid) or DIM) .. pad(data().cities[G.atk_list[i]].name, 10)
           .. (nc.fid and fc(nc.fid) or DIM) .. pad(fn, 8) .. RESET
-          .. DIM .. "兵" .. nc.troops .. RESET)
+          .. DIM .. "병" .. nc.troops .. RESET)
     end
-    put(y + 20, CMD_X, DIM .. "Enter 出撃  Esc 取消" .. RESET)
+    put(y + 20, CMD_X, DIM .. "Enter 출병  Esc 취소" .. RESET)
   elseif G.mode == "diplo" then
-    put(y, CMD_X, BOLD .. OKC .. "外交" .. RESET); y = y + 1
+    put(y, CMD_X, BOLD .. OKC .. "외교" .. RESET); y = y + 1
     for i = 1, math.min(#G.dip_list, 12) do
       local fid = G.dip_list[i]
       local f = s.factions[fid]
-      local st = s.factions[s.player_fid].wars[fid] and WARN .. "交戦" or (s.factions[s.player_fid].allies[fid] and OKC .. "同盟" or DIM .. "通路")
+      local st = s.factions[s.player_fid].wars[fid] and WARN .. "교전" or (s.factions[s.player_fid].allies[fid] and OKC .. "동맹" or DIM .. "통로")
       put(y + i, CMD_X, (i == G.dip_sel and "▸" or " ") .. fc(fid) .. pad(f.name, 8) .. RESET .. st .. RESET
-          .. DIM .. "  都市" .. #engine.cities_of(s, fid) .. " 兵" .. engine.troops_of_fid(s, fid) .. RESET)
+          .. DIM .. "  도시" .. #engine.cities_of(s, fid) .. " 병" .. engine.troops_of_fid(s, fid) .. RESET)
     end
-    put(y + 13, CMD_X, DIM .. "a 同盟  t 休戦  w 宣戦  Esc 取消" .. RESET)
+    put(y + 13, CMD_X, DIM .. "a 동맹  t 휴전  w 선전포고  Esc 취소" .. RESET)
   elseif G.mode == "msg" then
     put(y, CMD_X, BOLD .. WARN .. "!" .. RESET .. " " .. WARN .. clip(G.msg, 46) .. RESET)
-    put(y + 1, CMD_X, DIM .. "何かキー" .. RESET)
+    put(y + 1, CMD_X, DIM .. "아무 키나" .. RESET)
   end
 
   -- log tail
@@ -350,25 +416,25 @@ local function draw_play()
 end
 
 local function draw_start()
-  put(2, 4, BOLD .. GOLD .. "R O T T K - 2   天下布武" .. RESET)
-  put(3, 4, DIM .. "三國志風 大戦略シミュレーション — pyro workarea plugin" .. RESET)
-  put(5, 4, WHITE .. "勢力を選択 (1-9,0,Q,W):" .. RESET)
+  put(2, 4, BOLD .. GOLD .. "R O T T K - 2   천하포무" .. RESET)
+  put(3, 4, DIM .. "삼국지풍 대전략 시뮬레이션 — pyro 워크에어 플러그인" .. RESET)
+  put(5, 4, WHITE .. "세력을 선택하세요 (1-9,0,Q,W):" .. RESET)
   for i, fid in ipairs(FACTION_ORDER) do
     local f = data().scenario.factions[fid]
     local col = fc(fid)
     put(6 + math.floor((i - 1) / 4) * 2, 4 + ((i - 1) % 4) * 18,
         col .. string.format("%s %s", tostring(i <= 9 and i or ({ "0", "Q", "W" })[i - 9]), f.name) .. RESET)
     put(7 + math.floor((i - 1) / 4) * 2, 4 + ((i - 1) % 4) * 18,
-        DIM .. f.ruler .. "  都市" .. (function()
+        DIM .. f.ruler .. "  도시" .. (function()
           local n = 0
           for _, c in pairs(data().scenario.cities) do if c == fid then n = n + 1 end end
           return n end)() .. RESET)
   end
   local hl = G.faction_ix
-  put(11, 4, fc(FACTION_ORDER[hl]) .. "選択中: " .. data().scenario.factions[FACTION_ORDER[hl]].name .. "家" .. RESET)
-  put(13, 4, WHITE .. "史実イベント [h]: " .. GOLD .. HIST_NAMES[G.historic] .. RESET
-      .. DIM .. "  (0=自由 1=準歴史 2=歴史)" .. RESET)
-  put(15, 4, BOLD .. OKC .. "Enter で開始" .. RESET .. "   Esc で閉じる")
+  put(11, 4, fc(FACTION_ORDER[hl]) .. "선택: " .. data().scenario.factions[FACTION_ORDER[hl]].name .. "세력" .. RESET)
+  put(13, 4, WHITE .. "사실 이벤트 [h]: " .. GOLD .. HIST_NAMES[G.historic] .. RESET
+      .. DIM .. "  (0=자유 1=준역사 2=역사)" .. RESET)
+  put(15, 4, BOLD .. OKC .. "Enter 시작" .. RESET .. "   Esc 닫기")
 end
 
 local function flush()
@@ -412,7 +478,7 @@ local function build_attack(cid)
   table.sort(G.atk_list)
   G.atk_sel = 1
   G.mode = #G.atk_list > 0 and "attack" or "msg"
-  if #G.atk_list == 0 then G.msg = "隣接する敵都市なし" end
+  if #G.atk_list == 0 then G.msg = "인접한 적 도시가 없습니다" end
 end
 
 local function build_diplo()
@@ -428,22 +494,22 @@ local function end_turn()
   local s = G.s
   local t = engine.end_turn(s)
   -- AI may have ended the game
-  G.msg = t.year .. "年 " .. t.season
+  G.msg = t.year .. "년 " .. t.season
 end
 
 local function save_game()
-  if not pyro.fs then set_msg("pyro.fs 権限なし — 保存不可") return end
+  if not pyro.fs then set_msg("pyro.fs 권한 없음 — 저장 불가") return end
   local path = pyro.fs.join(pyro.fs.config_dir(), SAVE_NAME)
   local okw, err = pyro.fs.write_text(path, engine.save_str(G.s))
-  set_msg(okw and ("保存 → " .. path) or ("保存失敗: " .. tostring(err)))
+  set_msg(okw and ("저장 → " .. path) or ("저장 실패: " .. tostring(err)))
 end
 local function load_game()
-  if not pyro.fs then set_msg("pyro.fs 権限なし") return end
+  if not pyro.fs then set_msg("pyro.fs 권한 없음") return end
   local path = pyro.fs.join(pyro.fs.config_dir(), SAVE_NAME)
   local txt = pyro.fs.read_text(path)
   if not txt or txt == "" then set_msg("セーブなし") return end
   local okl, ns = pcall(engine.load_str, data(), txt)
-  if okl and ns then G.s = ns; G.mode = "play"; G.sel = 1; set_msg("読込") else set_msg("読込失敗") end
+  if okl and ns then G.s = ns; G.mode = "play"; G.sel = 1; set_msg("불러오기") else set_msg("불러오기 실패") end
 end
 
 -- input ----------------------------------------------------------------------
@@ -476,7 +542,7 @@ local function on_key(k, c)
     elseif k == "enter" then
       local fid = FACTION_ORDER[G.faction_ix]
       G.s = engine.new(data(), nil, { player = fid, historic = G.historic, seed = os.time() })
-      G.mode = "play"; G.sel = 1; G.msg = "起兵"
+      G.mode = "play"; G.sel = 1; G.msg = "거병"
     end
     return
   end
@@ -493,7 +559,7 @@ local function on_key(k, c)
     elseif k == "char" and (c == "a" or c == "A") then
       local cid = G.map_cur
       local c2 = s.cities[cid]
-      if c2 and c2.fid == s.player_fid then build_attack(cid) else set_msg("自領のみ攻撃可能") end
+      if c2 and c2.fid == s.player_fid then build_attack(cid) else set_msg("내 영토에서만 공격할 수 있습니다") end
     elseif k == "enter" then
       local cid = G.map_cur
       local c2 = s.cities[cid]
@@ -522,7 +588,7 @@ local function on_key(k, c)
       local r = engine.command(s, { type = "attack", from = G.atk_from,
         to = G.atk_list[G.atk_sel], lead = lead and lead.id, fid = s.player_fid })
       G.mode = "play"
-      set_msg(r.msg or "出撃")
+      set_msg(r.msg or "출병")
     end
   elseif G.mode == "diplo" then
     if k == "char" then
@@ -540,7 +606,7 @@ local function on_key(k, c)
       elseif c == "f" then do_cmd("devfarm", { city = cid })
       elseif c == "c" then do_cmd("devtrade", { city = cid })
       elseif c == "g" then do_cmd("fortify", { city = cid })
-      elseif c == "a" then if cid then build_attack(cid) else set_msg("都市を選べ") end
+      elseif c == "a" then if cid then build_attack(cid) else set_msg("도시를 선택하세요") end
       elseif c == "m" then G.map_cur = cid; G.mode = "map"
       elseif c == "d" then build_diplo()
       elseif c == "t" then end_turn()
@@ -556,7 +622,7 @@ local function on_key(k, c)
               set_msg(r.msg); return
             end
           end
-          set_msg("送れる隣接自領なし")
+          set_msg("보낼 수 있는 인접 영토가 없습니다")
         end
       end
     end
@@ -589,7 +655,7 @@ local function on_mouse(ev)
     if i <= #G.atk_list then G.atk_sel = i
       local lead = engine.best(s, G.atk_from, "war") or engine.best(s, G.atk_from, "ldr")
       local r = engine.command(s, { type = "attack", from = G.atk_from, to = G.atk_list[i], lead = lead and lead.id, fid = s.player_fid })
-      G.mode = "play"; set_msg(r.msg or "出撃")
+      G.mode = "play"; set_msg(r.msg or "출병")
     end
   elseif G.mode == "diplo" and ev.row >= 4 then
     local i = ev.row - 4 + 1
@@ -599,6 +665,15 @@ end
 M.on_mouse = on_mouse
 
 -- tab lifecycle -----------------------------------------------------------------
+local function px_after_flush()
+  if not G.tab then return end
+  if G.s and G.mode == "map" then
+    M.px_frame()
+  else
+    pcall(function() pyro.term.px(G.tab).clear() end)
+  end
+end
+
 function close_tab()
   if G.tab and pyro.term and pyro.term.close then pcall(pyro.term.close, G.tab) end
   G.tab = nil
@@ -617,6 +692,7 @@ function M.open()
       M.clear_lines()
       if G.s then draw_play() else draw_start() end
       flush()
+      px_after_flush()
     end,
     on_resize = function(id, cols, rows)
       G.cols, G.rows = cols, rows
@@ -626,9 +702,12 @@ function M.open()
       M.clear_lines()
       draw_play()
       flush()
+      px_after_flush()
     end,
     on_close = function(id) G.tab = nil end,
   }
+  G.px_on = false
+  pcall(function() G.px_on = pyro.term.px(G.tab).size() ~= nil end)
   -- seed initial frame
   draw_start()
   flush()

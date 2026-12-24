@@ -1,19 +1,19 @@
 -- ROTTK-2 · data/scenario189.lua — 189年 漢室将顚
 return {
-  id = "s189", title = "189 漢室将顚", year = 189, month = 1,
+  id = "s189", title = "189 한나라의 쇠퇴", year = 189, month = 1,
   player_default = "cao",
   factions = {
-    han      = { name="漢",     ruler="hejin",     capital="luoyang",  color="#c9a13f", ai="han_court" },
-    dong     = { name="董卓",   ruler="dongzhuo",  capital="changan",  color="#6f4fc0", ai="warlord" },
-    gongsun  = { name="公孫瓚", ruler="gongsunzan",capital="beiping",  color="#9aa3ad", ai="warlord" },
-    yuan     = { name="袁紹",   ruler="yuanshao",  capital="nanpi",    color="#4a86c8", ai="noble" },
-    tao      = { name="陶謙",   ruler="taoqian",   capital="xiapi",    color="#3f9e6e", ai="passive" },
-    cao      = { name="曹操",   ruler="caocao",    capital="changyi",  color="#2f5fb5", ai="aggressive" },
-    yuanshu  = { name="袁術",   ruler="yuanshu",   capital="shouchun", color="#b5762f", ai="noble" },
-    sun      = { name="孫堅",   ruler="sunjian",   capital="shanyang", color="#c8433c", ai="aggressive" },
-    liubiao  = { name="劉表",   ruler="liubiao",   capital="xiangyang",color="#8f5fb5", ai="passive" },
-    liuyan   = { name="劉焉",   ruler="liuyan",    capital="chengdu",  color="#b58a3f", ai="passive" },
-    shixie   = { name="士燮",   ruler="shixie",    capital="jiaozhi",  color="#4fa38f", ai="idle" },
+    han = { name="한실",     ruler="hejin",     capital="luoyang",  color="#c9a13f", ai="han_court" },
+    dong = { name="동탁",   ruler="dongzhuo",  capital="changan",  color="#6f4fc0", ai="warlord" },
+    gongsun = { name="공손찬", ruler="gongsunzan",capital="beiping",  color="#9aa3ad", ai="warlord" },
+    yuan = { name="원소",   ruler="yuanshao",  capital="nanpi",    color="#4a86c8", ai="noble" },
+    tao = { name="도겸",   ruler="taoqian",   capital="xiapi",    color="#3f9e6e", ai="passive" },
+    cao = { name="조조",   ruler="caocao",    capital="changyi",  color="#2f5fb5", ai="aggressive" },
+    yuanshu = { name="원술",   ruler="yuanshu",   capital="shouchun", color="#b5762f", ai="noble" },
+    sun = { name="손견",   ruler="sunjian",   capital="shanyang", color="#c8433c", ai="aggressive" },
+    liubiao = { name="유표",   ruler="liubiao",   capital="xiangyang",color="#8f5fb5", ai="passive" },
+    liuyan = { name="유언",   ruler="liuyan",    capital="chengdu",  color="#b58a3f", ai="passive" },
+    shixie = { name="사섭",   ruler="shixie",    capital="jiaozhi",  color="#4fa38f", ai="idle" },
   },
   -- city -> initial faction
   cities = {

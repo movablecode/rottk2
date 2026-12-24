@@ -27,7 +27,7 @@ assert(r.ok, "devfarm: " .. r.msg)
 local r2 = E.command(s, { type = "devfarm", city = "changyi", officer = "caocao" })
 assert(not r2.ok, "double action blocked")
 r = E.command(s, { type = "recruit", city = "changyi", officer = "caocao" })
-assert(not r.ok and r.msg:find("行動済み"), "recruit after action blocked")
+assert(not r.ok and r.msg:find("행동"), "recruit after action blocked")
 
 -- move troops between own cities not needed at start; test attack command wiring on a border
 -- (find a cao city adjacent to an enemy)

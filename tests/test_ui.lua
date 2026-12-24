@@ -119,11 +119,11 @@ print("ok: strategic map open/nav/select")
 -- 8. save / load
 os.execute("mkdir -p /tmp/rottk2-test")
 key("S")
-assert(M.G.msg:find("保存"), "save msg: " .. tostring(M.G.msg))
+assert(M.G.msg:find("저장"), "save msg: " .. tostring(M.G.msg))
 M.G.mode = "play"
 local gold_before = M.G.s.factions.cao.gold
 key("L")
-assert(M.G.msg:find("読込") and not M.G.msg:find("失敗"), "load msg: " .. tostring(M.G.msg))
+assert(M.G.msg:find("불러오기") and not M.G.msg:find("실패"), "load msg: " .. tostring(M.G.msg))
 assert(M.G.s.factions.cao.gold == gold_before, "gold preserved after load")
 print("ok: save/load roundtrip")
 

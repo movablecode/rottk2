@@ -38,7 +38,7 @@ function M.load_data(readfile, root)
 end
 
 -- --------------------------------------------------------------- setup ----
-local SEASONS = {"春", "夏", "秋", "冬"}
+local SEASONS = {"봄", "여름", "가을", "겨울"}
 M.SEASONS = SEASONS
 
 local function log(s, text, kind)
@@ -130,7 +130,7 @@ function M.new(data, scenario_id, opts)
     if o.city and not s.cities[o.city] then o.city = nil; o.fid = nil; o.loyal = 60 end
   end
 
-  log(s, string.format("%s シナリオ開始 · 玩家は%s家", sc.title, s.factions[s.player_fid] and s.factions[s.player_fid].name or "?"), "event")
+  log(s, string.format("%s 시나리오 시작 · 플레이어 세력: %s", sc.title, s.factions[s.player_fid] and s.factions[s.player_fid].name or "?"), "event")
   return s
 end
 
@@ -206,7 +206,7 @@ local function wipe_faction(s, fid)
     if o.status == "alive" and o.fid == fid then o.fid = nil; o.city = nil; o.loyal = math.min(o.loyal, 70) end
   end
   for _, other in pairs(s.factions) do other.wars[fid] = nil; other.allies[fid] = nil end
-  log(s, f.name .. " 滅亡", "event")
+  log(s, f.name .. " 멸망", "event")
   f.dead = true
 end
 
@@ -234,11 +234,11 @@ local function settle_fate(s, oid, res, deadly)
   if r < p_death then
     o.status = "dead"
     if res then res.slain = oid end
-    log(s, string.format("%s、戦死", o.def.name), "warn")
+    log(s, string.format("%s 전사", o.def.name), "warn")
   elseif r < p_death + p_wound then
     o.wound = ri(s, 3, 6)
     if res then res.wounded = oid end
-    log(s, string.format("%s、重傷（%dターン）", o.def.name, o.wound), "warn")
+    log(s, string.format("%s 중상 (%d턴)", o.def.name, o.wound), "warn")
   end
 end
 
@@ -247,15 +247,15 @@ local function fate_note(s, res)
   local t = ""
   if res.slain then
     local o = off(s, res.slain)
-    if o then t = t .. "／" .. o.def.name .. "戦死" end
+    if o then t = t .. "／" .. o.def.name .. "전사" end
   end
   if res.wounded then
     local o = off(s, res.wounded)
-    if o then t = t .. "／" .. o.def.name .. "重傷" end
+    if o then t = t .. "／" .. o.def.name .. "중상" end
   end
   if res.captured then
     local o = off(s, res.captured)
-    if o then t = t .. "／" .. o.def.name .. "捕虜" end
+    if o then t = t .. "／" .. o.def.name .. "포로" end
   end
   return t
 end
@@ -264,12 +264,12 @@ end
 -- Returns result table; mutates state. RNG affects outcome (dice 0.85..1.20).
 function M.battle(s, from, to, lead)
   local A, B = s.cities[from], s.cities[to]
-  if not A or not B or A.troops < 1000 then return err("兵が不足") end
-  if B.fid == A.fid then return err("自領攻撃") end
+  if not A or not B or A.troops < 1000 then return err("병력이 부족합니다") end
+  if B.fid == A.fid then return err("아군 영토 공격") end
   local fa, fb = s.factions[A.fid], s.factions[B.fid]
   if lead then
     local o = off(s, lead)
-    if not o or o.city ~= from then return err("その将は出征都市にいない") end
+    if not o or o.city ~= from then return err("그 장수는 출병 도시에 없습니다") end
   end
 
   local ldr = lead and off(s, lead).def or nil
@@ -282,8 +282,8 @@ function M.battle(s, from, to, lead)
                 * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35)
   local d_str = B.troops * (0.50 + dstat/135)
                 * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35)
-  if season == "冬" then a_str = a_str * 0.92 end
-  if season == "夏" then a_str = a_str * 0.95 end
+  if season == "겨울" then a_str = a_str * 0.92 end
+  if season == "여름" then a_str = a_str * 0.95 end
 
   local res = { from = from, to = to, atk_fid = A.fid, def_fid = B.fid, lead = lead, duel = nil }
   local atk_win = a_str > d_str
@@ -296,7 +296,7 @@ function M.battle(s, from, to, lead)
     local dw2 = dw + rnd(s)*14
     res.duel = { a = lead, b = genw.id, a_won = aw2 > dw2 }
     local da, db = off(s, lead), off(s, genw.id)
-    log(s, string.format("一騎打ち：%s vs %s、%sが斬り勝つ", da and da.def.name or "?", genw.def.name,
+    log(s, string.format("일기토: %s vs %s — %s 승리", da and da.def.name or "?", genw.def.name,
         res.duel.a_won and (da and da.def.name or "?") or genw.def.name), "war")
     if res.duel.a_won then d_str = d_str * 0.7 else a_str = a_str * 0.7 end
     atk_win = a_str > d_str
@@ -319,8 +319,8 @@ function M.battle(s, from, to, lead)
     local cap = capture_check(s, (gen or genw) and (gen or genw).id)
     if cap then settle_captive(s, A.fid, cap); res.captured = cap
     else settle_fate(s, (gen or genw) and (gen or genw).id, res, false) end
-    res.msg = string.format("%s 攻略成功（%s→落城）%s", DEF.cities[to].name, fa.name, fate_note(s, res))
-    log(s, string.format("%s家、%sへ攻撃→%sを占領", fa.name, DEF.cities[from].name, DEF.cities[to].name), "war")
+    res.msg = string.format("%s 함락 (%s 수비대 격파)%s", DEF.cities[to].name, fa.name, fate_note(s, res))
+    log(s, string.format("%s, %s를 공격 → %s 점령", fa.name, DEF.cities[from].name, DEF.cities[to].name), "war")
   else
     local lose_a = math.floor(A.troops * (0.45 + rnd(s)*0.30))
     local lose_b = math.floor(B.troops * (0.10 + A.troops/B.troops*0.18))
@@ -331,8 +331,8 @@ function M.battle(s, from, to, lead)
     else settle_fate(s, lead, res, false) end
     B.morale = math.min(100, B.morale + 5)
     gain_xp(s, gen and gen.id, "ldr", 0.40)   -- successful defenders learn too
-    log(s, string.format("%s家の%s、%sの守りを撃退", fb.name, DEF.cities[to].name, fa.name), "war")
-    res.msg = "撃退された" .. fate_note(s, res)
+    log(s, string.format("%s의 %s가 %s 수비대를 격퇴", fb.name, DEF.cities[to].name, fa.name), "war")
+    res.msg = "격퇴당함" .. fate_note(s, res)
   end
   -- war state on
   fa.wars[B.fid] = true; fb.wars[A.fid] = true
@@ -351,30 +351,30 @@ function M.command(s, cmd)
   if t == "attack" then
     local from, to = cmd.from, cmd.to
     local c = s.cities[from]
-    if not c or c.fid ~= fid then return err("出征都市が自領でない") end
-    if c.used and fid == s.player_fid then return err("都市は既にこのターン行動済み") end
+    if not c or c.fid ~= fid then return err("출병 도시가 내 영토가 아닙니다") end
+    if c.used and fid == s.player_fid then return err("이 도시는 이번 턴에 이미 행동했습니다") end
     c.used = true
     s.factions[c.fid].wars[s.cities[to].fid] = true
     return select(1, M.battle(s, from, to, cmd.lead))
 
   elseif t == "recruit" then
     local c = s.cities[cmd.city]
-    if not c or c.fid ~= fid then return err("自領でない") end
-    if c.used and fid == s.player_fid then return err("都市は行動済み") end
-    if f.gold < 250 then return err("金不足(250)") end
+    if not c or c.fid ~= fid then return err("내 영토 아님") end
+    if c.used and fid == s.player_fid then return err("도시는 이미 행동함") end
+    if f.gold < 250 then return err("금 부족(250)") end
     local o = cmd.officer and off(s, cmd.officer)
     local chr = o and o.def.chr or 50
     local add = 300 + chr*4 + ri(s, 0, 120)
     local cap = DEF.cities[cmd.city].pop * 500
     c.troops = math.min(cap, c.troops + add)
     f.gold = f.gold - 250; c.used = true
-    return ok(string.format("募兵 +%d（%s）", add, DEF.cities[cmd.city].name))
+    return ok(string.format("징병 +%d (%s)", add, DEF.cities[cmd.city].name))
 
   elseif t == "devfarm" or t == "devtrade" or t == "fortify" then
     local c = s.cities[cmd.city]
-    if not c or c.fid ~= fid then return err("自領でない") end
-    if c.used and fid == s.player_fid then return err("都市は行動済み") end
-    if f.gold < 150 then return err("金不足(150)") end
+    if not c or c.fid ~= fid then return err("내 영토 아님") end
+    if c.used and fid == s.player_fid then return err("도시는 이미 행동함") end
+    if f.gold < 150 then return err("금 부족(150)") end
     local o = cmd.officer and off(s, cmd.officer)
     local statv = o and ((t == "devfarm" and o.def.pol) or (t == "devtrade" and o.def.int) or (o.def.ldr)) or 45
     local key = t == "devfarm" and "farm" or t == "devtrade" and "trade" or "defi"
@@ -382,68 +382,68 @@ function M.command(s, cmd)
     c[key] = math.min(100, c[key] + gain)
     f.gold = f.gold - 150; c.used = true
     if o then o.loyal = math.min(100, o.loyal + 1) end
-    return ok(string.format("%s %s +%.1f（現在%d）", DEF.cities[cmd.city].name,
-      t == "devfarm" and "農業" or t == "devtrade" and "商業" or "城防", gain, math.floor(c[key])))
+    return ok(string.format("%s %s +%.1f (현재%d)", DEF.cities[cmd.city].name,
+      t == "devfarm" and "농업" or t == "devtrade" and "상업" or "축성", gain, math.floor(c[key])))
 
   elseif t == "move" then
     local a, b = s.cities[cmd.from], s.cities[cmd.to]
-    if not a or not b or a.fid ~= fid or b.fid ~= fid then return err("移動は自領間のみ") end
+    if not a or not b or a.fid ~= fid or b.fid ~= fid then return err("이동은 내 영토 사이에서만 가능") end
     local n = math.min(a.troops - 500, cmd.troops or 0)
-    if n < 0 then return err("兵不足") end
+    if n < 0 then return err("병력 부족") end
     a.troops = a.troops - n; b.troops = b.troops + n
-    return ok("兵力移動 " .. n)
+    return ok("병력 이동 " .. n)
 
   elseif t == "moveoff" then
     local o = off(s, cmd.officer)
     local a, b = s.cities[cmd.from], s.cities[cmd.to]
-    if not o or o.status ~= "alive" or o.fid ~= fid then return err("自陣の武将でないと動かせない") end
-    if not a or not b or a.fid ~= fid or b.fid ~= fid then return err("自領間のみ") end
+    if not o or o.status ~= "alive" or o.fid ~= fid then return err("아군 장수가 아니면 이동할 수 없음") end
+    if not a or not b or a.fid ~= fid or b.fid ~= fid then return err("내 영토 사이만") end
     o.city = cmd.to
-    return ok("転任")
+    return ok("재배치")
 
   elseif t == "diplomacy" then
     local target = s.factions[cmd.target]
-    if not target or target.dead then return err("相手いない") end
+    if not target or target.dead then return err("상대 세력 없음") end
     if cmd.action == "truce" then
       local score = target.wear * 12 + (M.troops_of_fid(s, fid) > M.troops_of_fid(s, cmd.target) and 30 or 0) + ri(s, 0, 40)
       if score >= 45 then
         f.wars[cmd.target] = nil; target.wars[fid] = nil; target.wear = 0
-        log(s, string.format("%sと%s、休戦", f.name, target.name), "diplo")
-        return ok("休戦成立")
+        log(s, string.format("%s와 %s 휴전", f.name, target.name), "diplo")
+        return ok("휴전 성립")
       end
-      return err("休戦拒否")
+      return err("휴전 거절")
     elseif cmd.action == "ally" then
       if f.wear + ri(s, 0, 60) < 70 and M.troops_of_fid(s, fid) < M.troops_of_fid(s, cmd.target)*1.5 then
         f.allies[cmd.target] = true; target.allies[fid] = true
-        log(s, string.format("%sと%s、同盟", f.name, target.name), "diplo")
-        return ok("同盟成立")
+        log(s, string.format("%s와 %s 동맹", f.name, target.name), "diplo")
+        return ok("동맹 성립")
       end
-      return err("同盟拒否")
+      return err("동맹 거절")
     elseif cmd.action == "declare" then
       f.wars[cmd.target] = true; target.wars[fid] = true
-      log(s, string.format("%s、%sへ宣戦", f.name, target.name), "diplo")
-      return ok("宣戦")
+      log(s, string.format("%s, %s에 선전포고", f.name, target.name), "diplo")
+      return ok("선전포고")
     end
     return err("unknown diplomacy")
 
   elseif t == "reward" then
     local o = off(s, cmd.officer)
-    if not o or o.fid ~= fid then return err("自陣でないと") end
-    if f.gold < 300 then return err("金不足(300)") end
+    if not o or o.fid ~= fid then return err("아군 장수 아님") end
+    if f.gold < 300 then return err("금 부족(300)") end
     f.gold = f.gold - 300; o.loyal = math.min(100, o.loyal + 18)
-    return ok("褒美 — 忠誠+18")
+    return ok("포상 — 충성+18")
 
   elseif t == "fate" then   -- captive fate: recruit / release / execute
     local o = off(s, cmd.officer)
-    if not o or o.status ~= "captive" or o.captor ~= fid then return err("捕虜でない") end
+    if not o or o.status ~= "captive" or o.captor ~= fid then return err("포로가 아님") end
     if cmd.fate == "recruit" then
       local ruler = off(s, f.ruler)
       if rnd(s) < (ruler and ruler.def.chr or 60)/100 + 0.15 then
         o.status = "alive"; o.fid = fid; o.captor = nil; o.loyal = 62; o.city = f.cap
-        log(s, o.def.name .. " 登用", "event")
-        return ok("登用成功")
+        log(s, o.def.name .. " 등용", "event")
+        return ok("등용 성공")
       end
-      return err("登用拒否")
+      return err("등용 거절")
     elseif cmd.fate == "release" then
       o.status = "alive"; o.fid = o.orig_fid; o.orig_fid = nil; o.captor = nil; o.city = nil; o.loyal = 55
       if o.fid then -- send home
@@ -451,17 +451,17 @@ function M.command(s, cmd)
         o.city = fc and fc.cap
         if not (o.city and s.cities[o.city] and s.cities[o.city].fid == o.fid) then o.city = nil end
       end
-      return ok("送還")
+      return ok("송환")
     elseif cmd.fate == "execute" then
       o.status = "dead"; o.captor = nil
-      log(s, o.def.name .. " 処刑 — 他勢力の忠誠低下", "event")
+      log(s, o.def.name .. " 처형 — 타 세력 충성 하락", "event")
       for _, x in ipairs(s.officers) do
         if x.status == "alive" and x.fid ~= fid and x.fid then x.loyal = x.loyal + 2 end
       end
       for _, x in ipairs(s.officers) do
         if x.status == "alive" and x.fid == fid then x.loyal = math.max(30, x.loyal - 3) end
       end
-      return ok("処刑")
+      return ok("처형")
     end
     return err("unknown fate")
   end
@@ -557,7 +557,7 @@ local function economy(s)
       for _, c in ipairs(M.cities_of(s, fid)) do
         local d = DEF.cities[c.id]
         local m = season_of(s.month)
-        local mult = m == "秋" and 1.15 or m == "冬" and 0.85 or 1.0
+        local mult = m == "가을" and 1.15 or m == "겨울" and 0.85 or 1.0
         inc = inc + (c.farm*2.6 + c.trade*3.0 + d.pop*0.4) * mult * (0.9 + c.morale/300)
         upk = upk + c.troops * 0.006
         c.morale = math.min(100, c.morale + 1)
@@ -568,7 +568,7 @@ local function economy(s)
           c.troops = math.floor(c.troops * 0.92)
         end
         f.gold = 0
-        log(s, f.name .. "家、俸給を支払えず兵が逃散", "warn")
+        log(s, f.name .. "세력, 녹을 못 주어 병사가 이탈", "warn")
       end
       for _, c in ipairs(M.cities_of(s, fid)) do c.used = false end
     end
@@ -589,7 +589,7 @@ local function loyalty_tick(s)
           if fid2 ~= o.fid and not f2.dead and (not best_fid or f2.gold > s.factions[best_fid].gold) then best_fid = fid2 end
         end
         if best_fid then
-          log(s, string.format("%s、%sへ寝返った", o.def.name, s.factions[best_fid].name), "warn")
+          log(s, string.format("%s, %s로 이탈", o.def.name, s.factions[best_fid].name), "warn")
           o.fid = best_fid; o.city = s.factions[best_fid].cap; o.loyal = 60
         end
       end
@@ -601,7 +601,7 @@ local function deaths_tick(s)
   for _, o in ipairs(s.officers) do
     if o.wound and o.wound > 0 then
       o.wound = o.wound - 1
-      if o.wound == 0 then log(s, o.def.name .. "、傷癒える", "info") end
+      if o.wound == 0 then log(s, o.def.name .. ", 부상 회복", "info") end
     end
   end
   for _, o in ipairs(s.officers) do
@@ -609,13 +609,13 @@ local function deaths_tick(s)
       local d = o.def
       if d.died and d.died > 0 and s.year >= d.died then
         o.status = "dead"; o.city = nil
-        log(s, string.format("%s、病死（享年%d）", d.name, s.year - (d.born or s.year)), "event")
+        log(s, string.format("%s 병사 (향년 %d세)", d.name, s.year - (d.born or s.year)), "event")
       elseif (d.born or 0) > 0 and s.year - d.born > 68 and rnd(s) < 0.06 then
         o.status = "dead"; o.city = nil
-        log(s, string.format("%s、老病死", d.name), "event")
+        log(s, string.format("%s, 노환으로 별세", d.name), "event")
       end
     elseif o.status == "captive" then
-      if rnd(s) < 0.03 then o.status = "dead"; log(s, o.def.name .. "、獄死", "warn") end
+      if rnd(s) < 0.03 then o.status = "dead"; log(s, o.def.name .. ", 옥사", "warn") end
     end
   end
 end
@@ -635,7 +635,7 @@ local function wanderer_tick(s)
   if #cands == 0 then return end
   local fid = pick(s, cands)
   o.fid = fid; o.city = s.factions[fid].cap; o.loyal = 65
-  log(s, string.format("浪人の%s、%s仕官", o.def.name, s.factions[fid].name), "event")
+  log(s, string.format("유랑 객장 %s, %s에 출사", o.def.name, s.factions[fid].name), "event")
 end
 
 function M.events_apply(s)
@@ -650,7 +650,7 @@ function M.events_apply(s)
         if go and (not ev.cond or ev.cond(s, M)) then
           fired[ev.id] = true
           if ev.effect then ev.effect(s, M) end
-          if ev.text then log(s, "〔史〕" .. ev.text, "event") end
+          if ev.text then log(s, "[사]" .. ev.text, "event") end
         end
       end
     end
@@ -675,8 +675,8 @@ function M.end_turn(s)
   local mine = #M.cities_of(s, s.player_fid)
   local rest = 0
   for fid, f in pairs(s.factions) do if not f.dead and fid ~= s.player_fid then rest = rest + #M.cities_of(s, fid) end end
-  if mine == 0 then log(s, "―― 敗北：本拠落城 ――", "warn")
-  elseif rest == 0 then log(s, "―― 天下統一 ――", "event") end
+  if mine == 0 then log(s, "―― 패배: 본거지 함락 ――", "warn")
+  elseif rest == 0 then log(s, "―― 천하 통일 ――", "event") end
   return { year = s.year, season = season_of(s.month), month = s.month }
 end
 
