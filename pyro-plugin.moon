@@ -1,6 +1,6 @@
 {
   name: "rottk2"
-  version: "0.7.1"
+  version: "0.7.2"
   description: "ROTTK-2 — 三國志風_lazy grand strategy TUI (KOEI SG2 benchmark, original evolution)"
   author: "billycrew"
   min_pyro: "0.7.2"
