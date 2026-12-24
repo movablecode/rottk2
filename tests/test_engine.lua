@@ -121,4 +121,37 @@ E.battle(ws2, "xiapi", "changyi", nil)
 assert(ws2.factions.cao.dead == true, "last city taken must wipe faction")
 print("wipe invariant OK")
 
+-- officer roster integrity (v0.8.0: 500+ unique officers)
+assert(#data.officers >= 500, "expected >= 500 officers, got " .. #data.officers)
+local seen_oid = {}
+local function is_hangul_name(s)
+  if type(s) ~= "string" or #s == 0 then return false end
+  local i = 1
+  while i <= #s do
+    local b = s:byte(i)
+    if b >= 234 and b <= 237 and i + 2 <= #s then
+      local b2, b3 = s:byte(i + 1), s:byte(i + 2)
+      local cp = (b - 224) * 4096 + (b2 - 128) * 64 + (b3 - 128)
+      if cp < 0xAC00 or cp > 0xD7A3 then return false end
+      i = i + 3
+    else
+      return false
+    end
+  end
+  return true
+end
+for _, o in ipairs(data.officers) do
+  assert(not seen_oid[o.id], "duplicate officer id: " .. tostring(o.id))
+  seen_oid[o.id] = true
+  assert(is_hangul_name(o.name), "officer name must be non-empty Hangul: " .. tostring(o.id) .. "=" .. tostring(o.name))
+  for _, k in ipairs({ "ldr", "war", "int", "pol", "chr" }) do
+    local v = o[k]
+    assert(type(v) == "number" and v >= 1 and v <= 100, "stat out of 1..100: " .. tostring(o.id) .. "." .. k .. "=" .. tostring(v))
+  end
+end
+for oid, cid in pairs(data.scenario.officers) do
+  assert(data.cities[cid], "invalid scenario home city for " .. tostring(oid) .. ": " .. tostring(cid))
+end
+print("roster integrity OK (" .. #data.officers .. " officers)")
+
 print("ALL TESTS PASS")

@@ -49,9 +49,9 @@ Install directly from the signed `pyro` plugin index:
 ## Features
 
 - **Vector-graphics strategic map**: Faction territory convex-hull fills, Yellow/Yangtze/Han rivers, mountain ridges, road network, castle-keep city discs, capital pennants, and mouse hit-testing.
-- **60 vector portrait cards**: Rendered via `px.image` (`data/portraits/*.png`, 336×448) in both the city panel and the full officer inspection modal.
+- **150 vector portrait cards**: Rendered via `px.image` (`data/portraits/*.png`, 336×448) in both the city panel and the full officer inspection modal.
 - **Officer Inspection panel**: Displays portrait, courtesy name (`자`), faction, city, age, loyalty, merit (`xp`), wound status, one-line Korean profile, and visual bars for Leadership (`통솔`), War (`무력`), Intelligence (`지력`), Politics (`정치`), and Charm (`매력`).
-- **28 cities, 222 officers, 24 historical events**: Full 189 CE scenario with turn-based economy, diplomacy, wounds, deaths, XP growth, and AI factions.
+- **28 cities, 541 officers, 24 historical events**: Full 189 CE scenario (222 core officers + 319 extended historical officers in `data/officers_ext.lua`) with turn-based economy, diplomacy, wounds, deaths, XP growth, and AI factions.
 - **Text-mode fallback**: Automatically falls back to clean cell-based rendering when `pyro.term.px` is unavailable.
 - **Safe quit confirmation**: Pressing `Q` during gameplay opens a `Y/N` confirmation before closing the tab via `pyro.term.close`.
 

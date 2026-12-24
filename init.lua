@@ -33,10 +33,25 @@ M.G = G
 
 local function data()
   if not G.data then
+    local base_off = require("data.officers")
+    local ok_ext, ext_off = pcall(require, "data.officers_ext")
+    local officers, seen = {}, {}
+    for _, o in ipairs(base_off) do
+      assert(not seen[o.id], "duplicate officer id: " .. tostring(o.id))
+      seen[o.id] = true
+      officers[#officers + 1] = o
+    end
+    if ok_ext and type(ext_off) == "table" then
+      for _, o in ipairs(ext_off) do
+        assert(not seen[o.id], "duplicate officer id in officers_ext: " .. tostring(o.id))
+        seen[o.id] = true
+        officers[#officers + 1] = o
+      end
+    end
     G.data = {
       cities = require("data.cities"),
       scenario = require("data.scenario189"),
-      officers = require("data.officers"),
+      officers = officers,
       events = (function() local ok, t = pcall(require, "data.events"); return ok and t or {} end)(),
     }
   end
@@ -147,6 +162,7 @@ local LOGKIND = { war = WARN, event = GOLD, diplo = OKC, warn = WARN, info = WHI
 local function draw_common_head()
   local s = G.s
   put(1, 1, BOLD .. fc(s.player_fid) .. "V ROTTK  " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET)
+  put(1, 28, DIM .. string.format("장수 %d명", #s.officers) .. RESET)
   put(2, 1, GOLD .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
       .. "  " .. WHITE .. "금" .. s.factions[s.player_fid].gold .. RESET)
   put(2, 34, WHITE .. "도시" .. #engine.cities_of(s, s.player_fid) .. RESET)
@@ -684,8 +700,8 @@ local function draw_city_px()
       local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
       local f = s.factions[s.player_fid]
       local top = string.format(
-        "V ROTTK %s세력   |   %d년 %s   |   금 %d   |   도시 %d   |   종료: Q",
-        f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
+        "V ROTTK %s세력  |  %d년 %s  |  금 %d  |  도시 %d  |  장수 %d명  |  종료: Q",
+        f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid), #s.officers
       )
       pcall(px.text, CW * 1.0, math.max(2, CH * 0.14), top, 16, "#f4d36a")
       local cid = G.sel_list and G.sel_list[G.sel]

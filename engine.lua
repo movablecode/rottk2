@@ -23,13 +23,33 @@ local function load_via(readfile, path)
   return chunk()
 end
 
--- readfile: function(path)->string. Returns {cities, scenarios}.
+local function merge_officers(base, ext)
+  local out = {}
+  local seen = {}
+  for _, o in ipairs(base) do
+    assert(not seen[o.id], "duplicate officer id: " .. tostring(o.id))
+    seen[o.id] = true
+    out[#out + 1] = o
+  end
+  if ext then
+    for _, o in ipairs(ext) do
+      assert(not seen[o.id], "duplicate officer id in officers_ext: " .. tostring(o.id))
+      seen[o.id] = true
+      out[#out + 1] = o
+    end
+  end
+  return out
+end
+
+-- readfile: function(path)->string. Returns {cities, scenarios, officers, events}.
 function M.load_data(readfile, root)
   root = (root or ""):gsub("/$", "")
+  local base_off = load_via(readfile, root .. "/data/officers.lua")
+  local ok_ext, ext_off = pcall(load_via, readfile, root .. "/data/officers_ext.lua")
   return {
     cities = load_via(readfile, root .. "/data/cities.lua"),
     scenario = load_via(readfile, root .. "/data/scenario189.lua"),
-    officers = load_via(readfile, root .. "/data/officers.lua"),
+    officers = merge_officers(base_off, ok_ext and ext_off or nil),
     events = (function()
       local ok, t = pcall(load_via, readfile, root .. "/data/events.lua")
       return ok and t or {}

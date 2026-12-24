@@ -7,7 +7,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = "/home/bc/.openclaw/workspace/rottk2"
 OFFICERS_LUA = os.path.join(ROOT, "data", "officers.lua")
+OFFICERS_EXT_LUA = os.path.join(ROOT, "data", "officers_ext.lua")
 OUT_DIR = os.path.join(ROOT, "data", "portraits")
+TARGET_CARDS = 150
 
 # Faction color mapping matching init.lua faction_color
 FACTION_COLOR = {
@@ -207,18 +209,26 @@ def draw_card(o, fonts, out_path):
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     officers = parse_officers(OFFICERS_LUA)
-    print(f"Parsed {len(officers)} officers")
+    if os.path.exists(OFFICERS_EXT_LUA):
+        officers.extend(parse_officers(OFFICERS_EXT_LUA))
+    print(f"Parsed {len(officers)} total officers")
 
-    # Select all 11 faction rulers first, then top officers by stat sum up to 60
+    # Keep all existing 60 cards + all 11 faction rulers, then fill top officers up to TARGET_CARDS (150)
     selected = []
     seen = set()
     by_id = {o["id"]: o for o in officers}
+    for fname in sorted(os.listdir(OUT_DIR)):
+        if fname.endswith(".png"):
+            oid = fname[:-4]
+            if oid in by_id and oid not in seen:
+                selected.append(by_id[oid])
+                seen.add(oid)
     for rid in RULER_FACTION:
         if rid in by_id and rid not in seen:
             selected.append(by_id[rid])
             seen.add(rid)
     for o in sorted(officers, key=lambda x: (-x["total"], x["id"])):
-        if len(selected) >= 60:
+        if len(selected) >= TARGET_CARDS:
             break
         if o["id"] not in seen:
             selected.append(o)
@@ -234,10 +244,14 @@ def main():
     font_mode = "kr" if f_name is not None else "shapes"
     print(f"FONT={font_mode} path={fp} index={fidx}")
 
+    generated = 0
     for o in selected:
-        draw_card(o, (f_name, f_zi, f_stat), os.path.join(OUT_DIR, f"{o['id']}.png"))
+        out_path = os.path.join(OUT_DIR, f"{o['id']}.png")
+        if not os.path.exists(out_path):
+            draw_card(o, (f_name, f_zi, f_stat), out_path)
+            generated += 1
 
-    print(f"PORTRAITS={len(selected)} saved to {OUT_DIR}")
+    print(f"PORTRAITS={len(selected)} (new={generated}) saved to {OUT_DIR}")
 
 if __name__ == "__main__":
     main()
