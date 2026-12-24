@@ -174,9 +174,8 @@ local function fchex(fid)
   return string.format("#%02x%02x%02x", c[1], c[2], c[3])
 end
 
--- pixel-layer strategic map (v0.7): roads + faction discs under Hangul labels.
--- Cell glyphs draw first; px shapes paint over them, so labels sit one row
--- below each disc and the pixel pass only touches the map band.
+-- pixel-layer strategic map (v0.7.1): full 2D pixel terrain, rivers, roads,
+-- faction discs, Hangul px.text labels, and pixel header/footer bars.
 local function draw_map_px()
   if not G.tab then return false end
   local okpx, px = pcall(pyro.term.px, G.tab)
@@ -186,11 +185,66 @@ local function draw_map_px()
     px.clear()
     local pw, ph = px.size()
     local CW, CH = pw / G.cols, ph / G.rows
-    local function cx(c) local col, _ = map_xy(c); return (col - 1) * CW + CW * 0.5 end
-    local function cy(c) local _, row = map_xy(c); return (row - 1) * CH + CH * 0.5 end
-    -- frame
-    pcall(px.round_rect, CW * 1.5, CH * 5.2, CW * (G.cols - 3), CH * (G.rows - 13.4), 14, "#6b5d3f55", 2)
-    -- roads (unique adjacency pairs)
+    local function sx(x_norm) return pw * x_norm end
+    local function sy(y_norm) return ph * y_norm end
+
+    -- frame bounds used for both drawing and normalizing all 28 cities
+    local hh = math.max(28, CH * 1.45)
+    local fh = math.max(46, CH * 2.25)
+    local fx = CW * 1.0
+    local fy_top = hh + 6
+    local fw = pw - CW * 2.0
+    local fh_map = ph - hh - fh - 12
+    local pad_x = math.max(28, fw * 0.05)
+    local pad_y = math.max(22, fh_map * 0.08)
+
+    local function cx(c)
+      return fx + pad_x + (c.x / 1280.0) * (fw - pad_x * 2)
+    end
+    local function cy(c)
+      return fy_top + pad_y + (c.y / 800.0) * (fh_map - pad_y * 2)
+    end
+
+    -- 1. Full dark terrain background (covers entire map screen)
+    px.fill_rect(0, 0, pw, ph, "#14151a")
+
+    -- 2. Stylized terrain blocks (plains, forests, highlands)
+    pcall(px.fill_polygon, {
+      sx(0.06), sy(0.18), sx(0.28), sy(0.12), sx(0.46), sy(0.18),
+      sx(0.40), sy(0.40), sx(0.22), sy(0.46), sx(0.08), sy(0.36),
+    }, "#26221a") -- northwest highland / plateau
+    pcall(px.fill_polygon, {
+      sx(0.42), sy(0.14), sx(0.78), sy(0.12), sx(0.86), sy(0.36),
+      sx(0.68), sy(0.48), sx(0.40), sy(0.42),
+    }, "#1d2a22") -- north / central plains
+    pcall(px.fill_polygon, {
+      sx(0.08), sy(0.48), sx(0.36), sy(0.46), sx(0.46), sy(0.76),
+      sx(0.28), sy(0.86), sx(0.10), sy(0.78),
+    }, "#26221a") -- southwest mountains / basin
+    pcall(px.fill_polygon, {
+      sx(0.42), sy(0.48), sx(0.88), sy(0.44), sx(0.92), sy(0.80),
+      sx(0.66), sy(0.88), sx(0.40), sy(0.80),
+    }, "#1d2a22") -- south / jiangdong lowlands
+    -- coastal sea tint on east edge
+    pcall(px.fill_polygon, {
+      sx(0.88), sy(0.10), sx(1.00), sy(0.10), sx(1.00), sy(0.94),
+      sx(0.84), sy(0.92), sx(0.91), sy(0.68), sx(0.84), sy(0.40),
+    }, "#16202c")
+
+    -- 3. Major rivers (stylized Yellow & Yangtze ribbons)
+    pcall(px.polyline, {
+      sx(0.12), sy(0.26), sx(0.28), sy(0.30), sx(0.40), sy(0.24),
+      sx(0.52), sy(0.36), sx(0.68), sy(0.33), sx(0.86), sy(0.26),
+    }, "#24425c", 6)
+    pcall(px.polyline, {
+      sx(0.14), sy(0.62), sx(0.32), sy(0.60), sx(0.48), sy(0.66),
+      sx(0.64), sy(0.58), sx(0.82), sy(0.56), sx(0.94), sy(0.58),
+    }, "#24425c", 7)
+
+    -- 4. Map frame
+    pcall(px.round_rect, fx, fy_top, fw, fh_map, 10, "#6b5d3faa", 2)
+
+    -- 5. Roads (unique adjacency pairs)
     local seen = {}
     local CD = data().cities
     for a, ac in pairs(CD) do
@@ -198,35 +252,115 @@ local function draw_map_px()
         local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
         if not seen[key] and CD[b] then
           seen[key] = true
-          pcall(px.polyline, { cx(ac), cy(ac), cx(CD[b]), cy(CD[b]) }, "#8d7a5a44", 2)
+          pcall(px.polyline, { cx(ac), cy(ac), cx(CD[b]), cy(CD[b]) }, "#8d7a5a77", 2)
         end
       end
     end
-    -- city discs: radius by population, color by faction; capitals ringed
+
+    -- 6. City discs + Hangul px.text labels
+    local px_text_ok = (type(px.text) == "function")
     for _, cid in ipairs(map_all_ids()) do
       local c = s.cities[cid]
       local d = CD[cid]
       if c then
         local x, y = cx(d), cy(d)
-        local r = 5 + (d.pop or 50) * 0.10
+        local r = 6 + (d.pop or 50) * 0.11
+        -- subtle dark rim for contrast against terrain/rivers
+        pcall(px.fill_circle, x, y, r + 2, "#0d0e12")
         if c.fid then
           pcall(px.fill_circle, x, y, r, fchex(c.fid))
           local fd = s.factions[c.fid]
           if fd and fd.capital == cid then
-            pcall(px.round_rect, x - r - 3, y - r - 3, (r + 3) * 2, (r + 3) * 2, r + 3, "#e8c86088", 2)
+            pcall(px.round_rect, x - r - 4, y - r - 4, (r + 4) * 2, (r + 4) * 2, r + 4, "#e8c860dd", 2)
           end
         else
-          pcall(px.fill_circle, x, y, r, "#4a474077")
+          pcall(px.fill_circle, x, y, r, "#4a4740")
         end
         if cid == G.map_cur then
-          pcall(px.round_rect, x - r - 6, y - r - 6, (r + 6) * 2, (r + 6) * 2, r + 6, "#ffffffcc", 2)
+          pcall(px.round_rect, x - r - 7, y - r - 7, (r + 7) * 2, (r + 7) * 2, r + 7, "#ffffff", 2)
         end
+        if px_text_ok then
+          local lcol = (cid == G.map_cur) and "#ffe27a" or (c.fid and "#f4f4f8" or "#9aa0b0")
+          local lsz = (cid == G.map_cur) and 17 or 15
+          local lx = x - (dwidth(d.name) * lsz * 0.28)
+          pcall(px.text, lx, y + r + 4, d.name, lsz, lcol)
+        end
+      end
+    end
+
+    -- 7. Top pixel header bar
+    px.fill_rect(0, 0, pw, hh, "#1c1e26")
+    px.fill_rect(0, hh, pw, 2, "#6b5d3faa")
+    if px_text_ok then
+      local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
+      local f = s.factions[s.player_fid]
+      local hdr = string.format(
+        "전략 지도  |  ROTTK-2 %s세력  |  %d년 %s  |  금 %d  |  도시 %d",
+        f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
+      )
+      pcall(px.text, CW * 1.2, hh * 0.22, hdr, 16, "#f4d36a")
+    end
+
+    -- 8. Bottom pixel info bar
+    local fy = ph - fh
+    px.fill_rect(0, fy, pw, fh, "#1c1e26")
+    px.fill_rect(0, fy, pw, 2, "#6b5d3faa")
+    if px_text_ok then
+      local cid = G.map_cur
+      local c = cid and s.cities[cid]
+      if c then
+        local own = c.fid and s.factions[c.fid].name or "무주"
+        local line1 = string.format(
+          "%s (%s)   병력 %d   농림 %d   상업 %d   성벽 %d",
+          CD[cid].name, own, c.troops, c.farm, c.trade, c.defi
+        )
+        local adjn = {}
+        for _, n in ipairs(CD[cid].adj) do adjn[#adjn + 1] = CD[n].name end
+        local line2 = "인접: " .. table.concat(adjn, ", ") .. "    [←↑↓→ 이동  Enter 선택  a 공격  m/Esc 닫기]"
+        pcall(px.text, CW * 1.2, fy + 6, line1, 16, c.fid and fchex(c.fid) or "#c8ccd8")
+        pcall(px.text, CW * 1.2, fy + 27, line2, 13, "#a8aebc")
       end
     end
   end)
   return ok
 end
 M.px_frame = draw_map_px
+
+-- pixel header band for domestic / city screen (v0.7.1)
+local function draw_city_px()
+  if not G.tab or not G.s then return false end
+  local okpx, px = pcall(pyro.term.px, G.tab)
+  if not okpx or not px then return false end
+  local s = G.s
+  local ok = pcall(function()
+    px.clear()
+    local pw, ph = px.size()
+    local CW, CH = pw / G.cols, ph / G.rows
+    local hh = CH * 2.55
+    px.fill_rect(0, 0, pw, hh, "#1c1e26")
+    px.fill_rect(0, hh, pw, 2, "#6b5d3faa")
+    if type(px.text) == "function" then
+      local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
+      local f = s.factions[s.player_fid]
+      local top = string.format(
+        "ROTTK-2 %s세력   |   %d년 %s   |   금 %d   |   도시 %d",
+        f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
+      )
+      pcall(px.text, CW * 1.0, CH * 0.25, top, 17, "#f4d36a")
+      local cid = cur_cid()
+      if cid and s.cities[cid] then
+        local c = s.cities[cid]
+        local sub = string.format(
+          "선택 도시: %s   병력 %d   농림 %d   상업 %d   축성 %d   충성 %d",
+          data().cities[cid].name, c.troops, c.farm, c.trade, c.defi, c.morale
+        )
+        pcall(px.text, CW * 1.0, CH * 1.35, sub, 15, "#e6e8f0")
+      end
+    end
+  end)
+  return ok
+end
+M.px_city_header = draw_city_px
 
 local function map_move(dir)
   local CD = data().cities
@@ -250,8 +384,21 @@ end
 
 local function draw_map()
   local s, CD = G.s, data().cities
-  draw_common_head()
   if not G.map_cur or not CD[G.map_cur] then G.map_cur = cur_cid() or map_all_ids()[1] end
+  -- Full-pixel mode: keep cell layer clean (single top status line only)
+  -- so no stale cell glyphs bleed behind the pixel terrain and px.text labels.
+  if G.px_on then
+    local cid = G.map_cur
+    local cname = (cid and CD[cid]) and CD[cid].name or ""
+    put(1, 1, BOLD .. GOLD .. "전략 지도" .. RESET
+        .. "  " .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1])
+        .. "  " .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET
+        .. "  " .. WHITE .. "금" .. s.factions[s.player_fid].gold .. RESET
+        .. (cname ~= "" and ("  " .. cname) or ""))
+    return
+  end
+  -- Fallback cell-only map when pixel layer is unavailable
+  draw_common_head()
   put(4, 1, BOLD .. GOLD .. "전략 지도" .. RESET .. DIM .. "  ←↑↓→ 이동  Enter 내 영토 선택  a 이 도시에서 공격  m/Esc 닫기" .. RESET)
   local occ = {}
   local function take(row, x1, x2)
@@ -260,13 +407,10 @@ local function draw_map()
     for x = x1, x2 do occ[row][x] = true end
     return true
   end
-  -- city labels (one row under each pixel disc when the pixel map is on)
-  local use_px = G.px_on
   for _, cid in ipairs(map_all_ids()) do
     local c = s.cities[cid]
     if c then
       local col, row = map_xy(CD[cid])
-      if use_px then row = row + 1 end
       local colr = c.fid and fc(c.fid) or DIM
       local nm = CD[cid].name
       local mark = cid == G.map_cur and "▸" or " "
@@ -275,26 +419,23 @@ local function draw_map()
       end
     end
   end
-  -- text-mode adjacency lines only when the pixel layer is unavailable
-  if not use_px then
-    local seen = {}
-    for a, ac in pairs(CD) do
-      for _, b in ipairs(ac.adj) do
-        local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
-        if not seen[key] and CD[b] then
-          seen[key] = true
-          local bc = CD[b]
-          local x1, y1 = map_xy(ac)
-          local x2, y2 = map_xy(bc)
-          local steps = math.max(math.abs(x2 - x1), math.abs(y2 - y1))
-          if steps > 2 then
-            local g = (math.abs(x2 - x1) > 2 * math.abs(y2 - y1)) and "─"
-              or (math.abs(y2 - y1) > 2 * math.abs(x2 - x1) and "│" or "·")
-            for i = 2, steps - 2 do
-              local pxx = x1 + math.floor((x2 - x1) * i / steps)
-              local pyy = y1 + math.floor((y2 - y1) * i / steps)
-              if take(pyy, pxx, pxx) then put(pyy, pxx, DIM .. g .. RESET) end
-            end
+  local seen = {}
+  for a, ac in pairs(CD) do
+    for _, b in ipairs(ac.adj) do
+      local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
+      if not seen[key] and CD[b] then
+        seen[key] = true
+        local bc = CD[b]
+        local x1, y1 = map_xy(ac)
+        local x2, y2 = map_xy(bc)
+        local steps = math.max(math.abs(x2 - x1), math.abs(y2 - y1))
+        if steps > 2 then
+          local g = (math.abs(x2 - x1) > 2 * math.abs(y2 - y1)) and "─"
+            or (math.abs(y2 - y1) > 2 * math.abs(x2 - x1) and "│" or "·")
+          for i = 2, steps - 2 do
+            local pxx = x1 + math.floor((x2 - x1) * i / steps)
+            local pyy = y1 + math.floor((y2 - y1) * i / steps)
+            if take(pyy, pxx, pxx) then put(pyy, pxx, DIM .. g .. RESET) end
           end
         end
       end
@@ -314,9 +455,6 @@ local function draw_map()
       adjn[#adjn+1] = (oc and oc.fid == s.player_fid and OKC or "") .. CD[n].name .. (oc and oc.fid == s.player_fid and RESET or "")
     end
     put(G.rows - 5, 1, DIM .. "인접: " .. RESET .. table.concat(adjn, " "))
-  end
-  if use_px then
-    put(G.rows - 7, 1, DIM .. "원 = 도시 (크기=인구, 색=세력) · 금색 테두리 = 거점 · 흰 테두리 = 선택" .. RESET)
   end
 end
 
@@ -666,9 +804,11 @@ M.on_mouse = on_mouse
 
 -- tab lifecycle -----------------------------------------------------------------
 local function px_after_flush()
-  if not G.tab then return end
+  if not G.tab or not G.px_on then return end
   if G.s and G.mode == "map" then
     M.px_frame()
+  elseif G.s then
+    M.px_city_header()
   else
     pcall(function() pyro.term.px(G.tab).clear() end)
   end
