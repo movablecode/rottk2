@@ -1,0 +1,135 @@
+-- tests/test_ui.lua — headless smoke test of init.lua with mock pyro global.
+-- Run: cd repo root && luajit tests/test_ui.lua
+package.path = "./?.lua;./?/init.lua;" .. package.path
+
+local writes = {}
+local mock_cmds = {}
+_G.pyro = {
+  command = function(name, fn, desc)
+    local full = name:find(":", 1, true) and name or ("rottk2:" .. name)
+    mock_cmds[full] = { title = desc, fn = fn }
+  end,
+  tui = {
+    open = function(opts)
+      mock_opts = opts
+      return "tab1"
+    end,
+  },
+  term = {
+    write = function(id, data) writes[#writes+1] = data end,
+    close = function(id) end,
+  },
+  fs = {
+    join = function(a, b) return a .. "/" .. b end,
+    config_dir = function() return "/tmp/rottk2-test" end,
+    write_text = function(p, s) local f = io.open(p, "w"); if not f then return false, "io" end; f:write(s); f:close(); return true end,
+    read_text = function(p) local f = io.open(p, "r"); if not f then return "" end; local s = f:read("a"); f:close(); return s end,
+  },
+}
+
+local M = assert(loadfile("init.lua"))()
+
+local function key(bytes)
+  local ok, err = pcall(mock_opts.on_input, "tab1", bytes)
+  assert(ok, "on_input error: " .. tostring(err))
+end
+local function mouse(row, col, typ)
+  local ok, err = pcall(mock_opts.on_mouse, { row = row, col = col, type = typ or "press" })
+  assert(ok, "on_mouse error: " .. tostring(err))
+end
+
+-- 1. open shows start screen
+local tab = M.open()
+assert(tab == "tab1", "open returns tab id")
+assert(mock_cmds["rottk2:play"], "command registered")
+assert(mock_cmds["rottk2:play"].title == "ROTTK-2: Play")
+local frame = writes[#writes]
+assert(frame:find("R O T T K"), "start screen title")
+print("ok: start screen")
+
+-- 2. select cao (6), historic cycle h twice -> 歴史(2), then enter
+key("6")
+key("h") -- 1 -> 2
+key("\r")
+assert(M.G.s and M.G.s.player_fid == "cao", "game started as cao")
+assert(M.G.s.historic == 2, "historic cycled to 2, got " .. tostring(M.G.s.historic))
+print("ok: faction pick + historic + start")
+
+-- 3. develop commands on selected city
+key("f"); local m1 = M.G.msg; assert(m1 and m1 ~= "", "farm msg: " .. tostring(m1))
+key("\27") -- dismiss msg -> play
+key("c"); assert(M.G.msg ~= "", "trade msg")
+key("\27")
+key("r"); assert(M.G.msg ~= "", "recruit msg")
+key("\27")
+key("g"); assert(M.G.msg ~= "", "fortify msg")
+key("\27")
+print("ok: dev commands (msg shown each)")
+
+-- dismiss any msg
+M.G.mode = "play"; M.G.msg = ""
+
+-- 4. navigation
+key("\27[B") -- down
+assert(M.G.sel == 2 or #M.G.sel_list == 1, "selection moved")
+key("j"); key("k")
+
+-- 5. attack mode
+key("a")
+if M.G.mode == "attack" then
+  key("\27[B")
+  key("\r") -- launch
+  assert(M.G.mode == "msg" or M.G.mode == "play", "attack launched, mode=" .. M.G.mode)
+  print("ok: attack flow, msg=" .. tostring(M.G.msg))
+  M.G.mode = "play"; M.G.msg = ""
+else
+  print("note: no adjacent enemy from sel city, mode=" .. M.G.mode)
+  M.G.mode = "play"; M.G.msg = ""
+end
+
+-- 6. diplomacy
+key("d")
+assert(M.G.mode == "diplo", "diplo mode")
+key("w") -- declare war on first
+key("\27")
+print("ok: diplomacy")
+
+-- 7. end turn several times
+for i = 1, 12 do
+  if M.G.mode == "msg" then M.G.mode = "play" end
+  key("t")
+end
+print("ok: 12 turns -> year=" .. M.G.s.year .. " cities=" .. #require("engine").cities_of(M.G.s, "cao"))
+
+-- 8. save / load
+os.execute("mkdir -p /tmp/rottk2-test")
+key("S")
+assert(M.G.msg:find("保存"), "save msg: " .. tostring(M.G.msg))
+M.G.mode = "play"
+local gold_before = M.G.s.factions.cao.gold
+key("L")
+assert(M.G.msg:find("読込") and not M.G.msg:find("失敗"), "load msg: " .. tostring(M.G.msg))
+assert(M.G.s.factions.cao.gold == gold_before, "gold preserved after load")
+print("ok: save/load roundtrip")
+
+-- 9. mouse click on city list (caó has 1 city -> row 4 selects idx 1; out-of-range stays)
+mouse(4, 10, "release")
+assert(M.G.sel == 1, "mouse row 4 -> sel 1, got " .. M.G.sel)
+mouse(50, 10, "release") -- ignored
+assert(M.G.sel == 1, "out-of-range ignored")
+
+-- 10. resize then draw without errors
+mock_opts.on_resize("tab1", 100, 30)
+mock_opts.on_mouse({ row = 4, col = 5, type = "press" })
+print("ok: resize + mouse redraw")
+
+-- 11. many frames for escapes/purity
+for i = 1, 50 do key("j") end
+key("t"); if M.G.mode == "msg" then M.G.mode = "play" end
+print("ok: frame loop stable")
+
+-- 12. close
+mock_opts.on_close("tab1")
+assert(M.G.tab == nil, "tab cleared on close")
+
+print("ALL UI TESTS PASS")

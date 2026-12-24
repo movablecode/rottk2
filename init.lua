@@ -1,0 +1,503 @@
+-- init.lua — ROTTK-2 Workarea UI shell (pyro lazy plugin).
+-- UI only; all rules live in engine.lua (pure Lua, LuaJIT-safe).
+-- Runs as a pyro main-VM plugin (vm:"main") and as a plain chunk in tests
+-- (mock `pyro` global, then loadfile + setfenv).
+
+local ok_engine, engine = pcall(require, "engine")
+if not ok_engine then engine = nil end
+
+local M = {}
+
+local FACTION_ORDER = { "han", "dong", "gongsun", "yuan", "tao", "cao",
+                        "yuanshu", "sun", "liubiao", "liuyan", "shixie" }
+local HIST_NAMES = { [0] = "自由", "準歴史", "歴史" }
+local SAVE_NAME = "rottk2-save.lua"
+
+-- UI state -----------------------------------------------------------------
+local G = {
+  tab = nil, s = nil, data = nil,
+  cols = 150, rows = 44,
+  mode = "start",          -- start | play | attack | diplo | msg
+  sel = 1, sel_list = {},  -- selected index / visible city list (ids)
+  atk_from = nil, atk_list = {}, atk_sel = 1,
+  dip_list = {}, dip_sel = 1,
+  msg = "",
+  historic = 1, faction_ix = 6, -- default cao
+  mouse_map = {},          -- row -> action {kind,...} for click handling
+  mouse_col = {},
+}
+M.G = G
+
+local function data()
+  if not G.data then
+    G.data = {
+      cities = require("data.cities"),
+      scenario = require("data.scenario189"),
+      officers = require("data.officers"),
+      events = (function() local ok, t = pcall(require, "data.events"); return ok and t or {} end)(),
+    }
+  end
+  return G.data
+end
+
+-- ANSI helpers ---------------------------------------------------------------
+local function rgb(r, g, b) return "\27[38;2;" .. r .. ";" .. g .. ";" .. b .. "m" end
+local function rgb_bg(r, g, b) return "\27[48;2;" .. r .. ";" .. g .. ";" .. b .. "m" end
+local RESET, BOLD = "\27[0m", "\27[1m"
+M.rgb, M.rgb_bg = rgb, rgb_bg
+
+local DIM = rgb(130, 130, 130)
+local WHITE = rgb(220, 220, 215)
+local GOLD = rgb(220, 190, 90)
+local WARN = rgb(230, 110, 90)
+local OKC = rgb(110, 210, 130)
+
+local faction_color = {
+  han = {190, 190, 190}, dong = {150, 80, 160}, gongsun = {90, 160, 220},
+  yuan = {80, 200, 200}, tao = {120, 200, 120}, cao = {90, 120, 240},
+  yuanshu = {60, 220, 160}, sun = {240, 110, 110}, liubiao = {110, 240, 240},
+  liuyan = {240, 160, 80}, shixie = {200, 130, 200},
+}
+local function fc(fid) local c = faction_color[fid] or {120,120,120}; return rgb(c[1], c[2], c[3]) end
+M.fc = fc
+
+-- utf8 display width (CJK = 2 cells) ----------------------------------------
+local function wcell(cp1)
+  if cp1 >= 0x1100 and (
+    (cp1 <= 0x115F) or (cp1 >= 0x2E80 and cp1 <= 0xA4CF and cp1 ~= 0x303F) or
+    (cp1 >= 0xAC00 and cp1 <= 0xD7A3) or (cp1 >= 0xF900 and cp1 <= 0xFAFF) or
+    (cp1 >= 0xFE30 and cp1 <= 0xFE6F) or (cp1 >= 0xFF00 and cp1 <= 0xFF60) or
+    (cp1 >= 0xFFE0 and cp1 <= 0xFFE6) or (cp1 >= 0x3000 and cp1 <= 0x303E))
+  then return 2 end
+  return 1
+end
+local function dwidth(s)
+  local i, w = 1, 0
+  while i <= #s do
+    local b = s:byte(i)
+    local n = b < 0x80 and 1 or (b < 0xE0 and 2 or (b < 0xF0 and 3 or 4))
+    local cp
+    if n == 1 then cp = b
+    elseif n == 2 then cp = (b - 0xC0) * 0x40 + (s:byte(i+1) - 0x80)
+    elseif n == 3 then cp = ((b - 0xE0) * 0x40 + (s:byte(i+1) - 0x80)) * 0x40 + (s:byte(i+2) - 0x80)
+    else cp = 4 end
+    w = w + wcell(cp)
+    i = i + n
+  end
+  return w
+end
+local function pad(s, w, right)
+  local d = w - dwidth(s)
+  if d <= 0 then return s end
+  if right then return s .. string.rep(" ", d) end
+  return string.rep(" ", d) .. s
+end
+local function clip(s, w)
+  local out, i, cw = "", 1, 0
+  while i <= #s do
+    local b = s:byte(i)
+    local n = b < 0x80 and 1 or (b < 0xE0 and 2 or (b < 0xF0 and 3 or 4))
+    local ch = s:sub(i, i + n - 1)
+    local cp
+    if n == 1 then cp = b
+    elseif n == 2 then cp = (b - 0xC0) * 0x40 + (s:byte(i+1) - 0x80)
+    elseif n == 3 then cp = ((b - 0xE0) * 0x40 + (s:byte(i+1) - 0x80)) * 0x40 + (s:byte(i+2) - 0x80)
+    else cp = 4 end
+    local cw1 = wcell(cp)
+    if cw + cw1 > w then break end
+    out = out .. ch; cw = cw + cw1; i = i + n
+  end
+  return out
+end
+M.dwidth, M.pad, M.clip = dwidth, pad, clip
+
+-- layout constants -----------------------------------------------------------
+local LIST_X, LIST_W = 1, 52
+local DET_X, DET_W = 55, 44
+local CMD_X = 101
+
+-- drawing --------------------------------------------------------------------
+local function strip(s) return (s:gsub("\27%[[0-9;]*m", "")) end
+
+local LINES = {}
+local function put(y, x, s) -- 1-based placement into a row table
+  LINES[y] = LINES[y] or {}
+  LINES[y][#LINES[y]+1] = { x = x, s = s }
+end
+M.put = put
+
+local function render_row(y)
+  local parts = LINES[y]
+  if not parts then return nil end
+  table.sort(parts, function(a, b) return a.x < b.x end)
+  local out, cx = "", 1
+  for _, p in ipairs(parts) do
+    if p.x > cx then out = out .. string.rep(" ", p.x - cx) end
+    out = out .. p.s
+    cx = p.x + dwidth(strip(p.s))
+  end
+  return out
+end
+
+local LOGKIND = { war = WARN, event = GOLD, diplo = OKC, warn = WARN, info = WHITE }
+
+local function draw_common_head()
+  local s = G.s
+  put(1, 1, BOLD .. fc(s.player_fid) .. "ROTTK-2 " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "家" .. RESET)
+  put(1, 12, DIM .. "天下布武" .. RESET)
+  put(2, 1, GOLD .. string.format("%d年 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
+      .. "  " .. WHITE .. "金" .. s.factions[s.player_fid].gold .. RESET)
+  put(2, 34, WHITE .. "都市" .. #engine.cities_of(s, s.player_fid) .. RESET)
+end
+
+local function city_list_ids()
+  local ids = {}
+  for _, c in ipairs(engine.cities_of(G.s, G.s.player_fid)) do ids[#ids+1] = c.id end
+  table.sort(ids)
+  return ids
+end
+
+local function draw_play()
+  local s = G.s
+  draw_common_head()
+
+  -- city list rows 4..
+  local ids = city_list_ids()
+  G.sel_list = ids
+  if G.sel > #ids then G.sel = #ids end
+  local maxrows = math.max(4, math.min(G.rows - 8, 24))
+  for i = 1, math.min(#ids, maxrows) do
+    local cid = ids[i]
+    local c = s.cities[cid]
+    local d = data().cities[cid]
+    local y = 3 + i
+    local mark = (i == G.sel) and (G.mode == "play" and OKC or DIM) or WHITE
+    put(y, LIST_X, (i == G.sel) and "▸" or " ")
+    put(y, LIST_X + 1, mark .. pad(d.name, 12) .. RESET
+        .. DIM .. string.format("兵%6d 農%d商%d城%d 信%d", c.troops, c.farm, c.trade, c.defi, c.morale) .. RESET
+        .. (c.used and (WARN .. " 済") or ""))
+  end
+
+  -- detail of selected city
+  local cid = ids[G.sel]
+  if cid then
+    local c = s.cities[cid]
+    local offs = {}
+    for _, o in ipairs(engine.officers_of(s, cid)) do offs[#offs+1] = o end
+    table.sort(offs, function(a, b) return a.def.war > b.def.war end)
+    local y = 3
+    put(y, DET_X, BOLD .. WHITE .. data().cities[cid].name .. " 在陣" .. #offs .. "名" .. RESET)
+    for j = 1, math.min(#offs, 12) do
+      local o = offs[j]
+      local loy = o.loyal
+      local col = loy < 45 and WARN or (loy > 80 and OKC or WHITE)
+      put(y + j, DET_X, pad(o.def.name, 10) .. col .. string.format("忠%-3d", loy) .. RESET
+          .. DIM .. string.format("統%2d武%2d知%2d政%2d魅%2d", o.def.ldr, o.def.war, o.def.int, o.def.pol, o.def.chr) .. RESET)
+    end
+  end
+
+  -- command help / mode panels
+  local y = 3
+  if G.mode == "play" then
+    put(y, CMD_X, BOLD .. GOLD .. "指令" .. RESET); y = y + 1
+    for _, h in ipairs({
+      "↑↓/j k  都市選択",
+      "r  募兵        f  農業",
+      "c  商業        g  城防",
+      "a  攻撃        d  外交",
+      "t  ターン終了  w  兵糧送付",
+      "S  保存   L  読込",
+    }) do put(y, CMD_X, WHITE .. h .. RESET); y = y + 1 end
+    if G.msg ~= "" then put(y + 1, CMD_X, OKC .. clip(G.msg, 48) .. RESET) end
+  elseif G.mode == "attack" then
+    put(y, CMD_X, BOLD .. WARN .. "攻撃目標 " .. data().cities[G.atk_from].name .. " →" .. RESET); y = y + 1
+    for i = 1, math.min(#G.atk_list, 18) do
+      local nc = s.cities[G.atk_list[i]]
+      local fn = nc.fid and s.factions[nc.fid].name or "野"
+      put(y + i, CMD_X, (i == G.atk_sel and "▸" or " ")
+          .. (nc.fid and fc(nc.fid) or DIM) .. pad(data().cities[G.atk_list[i]].name, 10)
+          .. (nc.fid and fc(nc.fid) or DIM) .. pad(fn, 8) .. RESET
+          .. DIM .. "兵" .. nc.troops .. RESET)
+    end
+    put(y + 20, CMD_X, DIM .. "Enter 出撃  Esc 取消" .. RESET)
+  elseif G.mode == "diplo" then
+    put(y, CMD_X, BOLD .. OKC .. "外交" .. RESET); y = y + 1
+    for i = 1, math.min(#G.dip_list, 12) do
+      local fid = G.dip_list[i]
+      local f = s.factions[fid]
+      local st = s.factions[s.player_fid].wars[fid] and WARN .. "交戦" or (s.factions[s.player_fid].allies[fid] and OKC .. "同盟" or DIM .. "通路")
+      put(y + i, CMD_X, (i == G.dip_sel and "▸" or " ") .. fc(fid) .. pad(f.name, 8) .. RESET .. st .. RESET
+          .. DIM .. "  都市" .. #engine.cities_of(s, fid) .. " 兵" .. engine.troops_of_fid(s, fid) .. RESET)
+    end
+    put(y + 13, CMD_X, DIM .. "a 同盟  t 休戦  w 宣戦  Esc 取消" .. RESET)
+  elseif G.mode == "msg" then
+    put(y, CMD_X, BOLD .. WARN .. "!" .. RESET .. " " .. WARN .. clip(G.msg, 46) .. RESET)
+    put(y + 1, CMD_X, DIM .. "何かキー" .. RESET)
+  end
+
+  -- log tail
+  local ly = G.rows - 5
+  for i = 1, 5 do
+    local e = s.log[i]
+    if e then
+      put(ly + i, 1, (LOGKIND[e.kind] or DIM) .. string.format("%d/%2d ", e.y, e.m) .. clip(e.text, G.cols - 8) .. RESET)
+    end
+  end
+end
+
+local function draw_start()
+  put(2, 4, BOLD .. GOLD .. "R O T T K - 2   天下布武" .. RESET)
+  put(3, 4, DIM .. "三國志風 大戦略シミュレーション — pyro workarea plugin" .. RESET)
+  put(5, 4, WHITE .. "勢力を選択 (1-9,0,Q,W):" .. RESET)
+  for i, fid in ipairs(FACTION_ORDER) do
+    local f = data().scenario.factions[fid]
+    local col = fc(fid)
+    put(6 + math.floor((i - 1) / 4) * 2, 4 + ((i - 1) % 4) * 18,
+        col .. string.format("%s %s", tostring(i <= 9 and i or ({ "0", "Q", "W" })[i - 9]), f.name) .. RESET)
+    put(7 + math.floor((i - 1) / 4) * 2, 4 + ((i - 1) % 4) * 18,
+        DIM .. f.ruler .. "  都市" .. (function()
+          local n = 0
+          for _, c in pairs(data().scenario.cities) do if c == fid then n = n + 1 end end
+          return n end)() .. RESET)
+  end
+  local hl = G.faction_ix
+  put(11, 4, fc(FACTION_ORDER[hl]) .. "選択中: " .. data().scenario.factions[FACTION_ORDER[hl]].name .. "家" .. RESET)
+  put(13, 4, WHITE .. "史実イベント [h]: " .. GOLD .. HIST_NAMES[G.historic] .. RESET
+      .. DIM .. "  (0=自由 1=準歴史 2=歴史)" .. RESET)
+  put(15, 4, BOLD .. OKC .. "Enter で開始" .. RESET .. "   Esc で閉じる")
+end
+
+local function flush()
+  if not G.tab then return end
+  local out = { "\27[H\27[2J" }
+  for y = 1, G.rows do
+    local r = render_row(y)
+    out[#out+1] = (r or "") .. "\27[K" .. (y < G.rows and "\r\n" or "")
+  end
+  table.insert(out, "\27[K")
+  for y = 1, G.rows do LINES[y] = nil end
+  pcall(pyro.term.write, G.tab, table.concat(out))
+end
+M.flush = flush
+M.clear_lines = function() for y = 1, #LINES do LINES[y] = nil end end
+
+-- commands -------------------------------------------------------------------
+local function set_msg(m) G.msg = m; G.mode = "msg" end
+
+local function cur_cid() return G.sel_list[G.sel] end
+
+local function do_cmd(t, extra)
+  local s = G.s
+  local cmd = { type = t, fid = s.player_fid }
+  for k, v in pairs(extra or {}) do cmd[k] = v end
+  if (t == "devfarm" or t == "devtrade" or t == "fortify" or t == "recruit") and not cmd.officer then
+    local best = engine.best(s, cmd.city, t == "devfarm" and "pol" or t == "devtrade" and "int" or t == "recruit" and "chr" or "ldr")
+    cmd.officer = best and best.id
+  end
+  local r = engine.command(s, cmd)
+  set_msg(r.msg)
+end
+
+local function build_attack(cid)
+  G.atk_from = cid
+  G.atk_list = {}
+  for _, n in ipairs(data().cities[cid].adj) do
+    local nc = G.s.cities[n]
+    if nc.fid and nc.fid ~= G.s.player_fid then G.atk_list[#G.atk_list+1] = n end
+  end
+  table.sort(G.atk_list)
+  G.atk_sel = 1
+  G.mode = #G.atk_list > 0 and "attack" or "msg"
+  if #G.atk_list == 0 then G.msg = "隣接する敵都市なし" end
+end
+
+local function build_diplo()
+  G.dip_list = {}
+  for _, fid in ipairs(FACTION_ORDER) do
+    if fid ~= G.s.player_fid and not G.s.factions[fid].dead then G.dip_list[#G.dip_list+1] = fid end
+  end
+  G.dip_sel = 1
+  G.mode = "diplo"
+end
+
+local function end_turn()
+  local s = G.s
+  local t = engine.end_turn(s)
+  -- AI may have ended the game
+  G.msg = t.year .. "年 " .. t.season
+end
+
+local function save_game()
+  if not pyro.fs then set_msg("pyro.fs 権限なし — 保存不可") return end
+  local path = pyro.fs.join(pyro.fs.config_dir(), SAVE_NAME)
+  local okw, err = pyro.fs.write_text(path, engine.save_str(G.s))
+  set_msg(okw and ("保存 → " .. path) or ("保存失敗: " .. tostring(err)))
+end
+local function load_game()
+  if not pyro.fs then set_msg("pyro.fs 権限なし") return end
+  local path = pyro.fs.join(pyro.fs.config_dir(), SAVE_NAME)
+  local txt = pyro.fs.read_text(path)
+  if not txt or txt == "" then set_msg("セーブなし") return end
+  local okl, ns = pcall(engine.load_str, data(), txt)
+  if okl and ns then G.s = ns; G.mode = "play"; G.sel = 1; set_msg("読込") else set_msg("読込失敗") end
+end
+
+-- input ----------------------------------------------------------------------
+local function parse_key(bytes)
+  if bytes == "\r" or bytes == "\n" then return "enter" end
+  if bytes == "\27" then return "esc" end
+  if bytes:sub(1, 3) == "\27[A" then return "up" end
+  if bytes:sub(1, 3) == "\27[B" then return "down" end
+  if bytes:sub(1, 3) == "\27[C" then return "right" end
+  if bytes:sub(1, 3) == "\27[D" then return "left" end
+  if #bytes == 1 then
+    local b = bytes:byte(1)
+    if b >= 32 and b < 127 then return "char", string.char(b) end
+  end
+  -- utf8 single char (multi-byte, not a CSI)
+  if bytes:sub(1, 1) ~= "\27" and #bytes <= 4 then return "raw", bytes end
+  return nil
+end
+M.parse_key = parse_key
+
+local DIGITS = { ["1"]=1,["2"]=2,["3"]=3,["4"]=4,["5"]=5,["6"]=6,["7"]=7,["8"]=8,["9"]=9,["0"]=10,["q"]=11,["Q"]=11,["w"]=12,["W"]=12 }
+
+local function on_key(k, c)
+  local s = G.s
+  if G.mode == "start" or not s then
+    if k == "esc" then close_tab() return end
+    if k == "char" and DIGITS[c] then G.faction_ix = DIGITS[c]
+    elseif k == "char" and (c == "h" or c == "H") then G.historic = (G.historic + 1) % 3
+    elseif k == "raw" and c == "ｈ" then G.historic = (G.historic + 1) % 3
+    elseif k == "enter" then
+      local fid = FACTION_ORDER[G.faction_ix]
+      G.s = engine.new(data(), nil, { player = fid, historic = G.historic, seed = os.time() })
+      G.mode = "play"; G.sel = 1; G.msg = "起兵"
+    end
+    return
+  end
+
+  if G.mode == "msg" then G.mode = "play"; G.msg = "" end
+
+  if k == "up" or k == "char" and c == "k" then
+    if G.mode == "attack" then G.atk_sel = math.max(1, G.atk_sel - 1)
+    elseif G.mode == "diplo" then G.dip_sel = math.max(1, G.dip_sel - 1)
+    else G.sel = math.max(1, G.sel - 1) end
+  elseif k == "down" or k == "char" and c == "j" then
+    if G.mode == "attack" then G.atk_sel = math.min(#G.atk_list, G.atk_sel + 1)
+    elseif G.mode == "diplo" then G.dip_sel = math.min(#G.dip_list, G.dip_sel + 1)
+    else G.sel = math.min(#G.sel_list, G.sel + 1) end
+  elseif k == "esc" then
+    G.mode = "play"
+  elseif G.mode == "attack" then
+    if k == "enter" then
+      local lead = engine.best(s, G.atk_from, "war") or engine.best(s, G.atk_from, "ldr")
+      local r = engine.command(s, { type = "attack", from = G.atk_from,
+        to = G.atk_list[G.atk_sel], lead = lead and lead.id, fid = s.player_fid })
+      G.mode = "play"
+      set_msg(r.msg or "出撃")
+    end
+  elseif G.mode == "diplo" then
+    if k == "char" then
+      local t = ({ a = "ally", t = "truce", w = "declare" })[c:lower()]
+      if t then
+        local r = engine.command(s, { type = "diplomacy", action = t,
+          target = G.dip_list[G.dip_sel], fid = s.player_fid })
+        set_msg(r.msg)
+      end
+    end
+  elseif G.mode == "play" then
+    if k == "char" then
+      local cid = cur_cid()
+      if c == "r" then do_cmd("recruit", { city = cid })
+      elseif c == "f" then do_cmd("devfarm", { city = cid })
+      elseif c == "c" then do_cmd("devtrade", { city = cid })
+      elseif c == "g" then do_cmd("fortify", { city = cid })
+      elseif c == "a" then if cid then build_attack(cid) else set_msg("都市を選べ") end
+      elseif c == "d" then build_diplo()
+      elseif c == "t" then end_turn()
+      elseif c == "S" then save_game()
+      elseif c == "L" then load_game()
+      elseif c == "w" then
+        -- food/troop send: toward selected city from own neighbor with more troops
+        if cid then
+          for _, n in ipairs(data().cities[cid].adj) do
+            local nc = s.cities[n]
+            if nc.fid == s.player_fid and nc.troops - s.cities[cid].troops > 4000 then
+              local r = engine.command(s, { type = "move", from = n, to = cid, troops = nc.troops - 5000, fid = s.player_fid })
+              set_msg(r.msg); return
+            end
+          end
+          set_msg("送れる隣接自領なし")
+        end
+      end
+    end
+  end
+end
+M.on_key = on_key
+
+-- mouse: map rows to actions ---------------------------------------------------
+local function on_mouse(ev)
+  if not G.s or ev.type ~= "release" and ev.type ~= "press" then return end
+  local s = G.s
+  if ev.row >= 4 and ev.row <= 3 + #G.sel_list and ev.col <= LIST_X + LIST_W then
+    G.sel = ev.row - 3
+    if G.mode == "msg" then G.mode = "play" end
+  elseif G.mode == "attack" and ev.row >= 4 then
+    local i = ev.row - 4 + 1
+    if i <= #G.atk_list then G.atk_sel = i
+      local lead = engine.best(s, G.atk_from, "war") or engine.best(s, G.atk_from, "ldr")
+      local r = engine.command(s, { type = "attack", from = G.atk_from, to = G.atk_list[i], lead = lead and lead.id, fid = s.player_fid })
+      G.mode = "play"; set_msg(r.msg or "出撃")
+    end
+  elseif G.mode == "diplo" and ev.row >= 4 then
+    local i = ev.row - 4 + 1
+    if i <= #G.dip_list then G.dip_sel = i end
+  end
+end
+M.on_mouse = on_mouse
+
+-- tab lifecycle -----------------------------------------------------------------
+function close_tab()
+  if G.tab and pyro.term and pyro.term.close then pcall(pyro.term.close, G.tab) end
+  G.tab = nil
+end
+
+function M.open()
+  if G.tab then return G.tab end
+  G.tab = pyro.tui.open {
+    kind = "workarea",
+    title = "ROTTK-2",
+    cols = 150, rows = 44,
+    context = "workarea.rottk2",
+    on_input = function(id, bytes)
+      local k, c = parse_key(bytes)
+      if k then on_key(k, c) end
+      M.clear_lines()
+      if G.s then draw_play() else draw_start() end
+      flush()
+    end,
+    on_resize = function(id, cols, rows)
+      G.cols, G.rows = cols, rows
+    end,
+    on_mouse = function(ev)
+      on_mouse(ev)
+      M.clear_lines()
+      draw_play()
+      flush()
+    end,
+    on_close = function(id) G.tab = nil end,
+  }
+  -- seed initial frame
+  draw_start()
+  flush()
+  return G.tab
+end
+
+if pyro and pyro.command then
+  -- runtime signature (src/lua_vm.rs): pyro.command(name, fn, desc);
+  -- bare name is auto-qualified to "rottk2:play" by the host.
+  pyro.command("play", function() M.open() end, "ROTTK-2: Play")
+end
+
+return M
