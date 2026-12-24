@@ -101,6 +101,21 @@ for i = 1, 12 do
 end
 print("ok: 12 turns -> year=" .. M.G.s.year .. " cities=" .. #require("engine").cities_of(M.G.s, "cao"))
 
+-- 7b. strategic map (M2)
+local own = M.G.sel_list[M.G.sel] or M.G.sel_list[1]
+key("m")
+assert(M.G.mode == "map", "enter map, mode=" .. M.G.mode)
+M.G.map_cur = own
+for _, d in ipairs({ "\27[C", "\27[B", "\27[A", "\27[D" }) do key(d) end
+assert(M.G.map_cur, "map cursor set after arrows")
+mouse(20, 60, "press")
+assert(M.G.mode == "map" and M.G.map_cur, "map click moves cursor")
+M.G.map_cur = own
+key("\r")
+assert(M.G.mode == "play", "enter on own city -> play, mode=" .. M.G.mode)
+assert(M.G.sel_list[M.G.sel] == own, "map select -> list select " .. tostring(M.G.sel_list[M.G.sel]))
+print("ok: strategic map open/nav/select")
+
 -- 8. save / load
 os.execute("mkdir -p /tmp/rottk2-test")
 key("S")

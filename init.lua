@@ -157,7 +157,105 @@ local function city_list_ids()
   return ids
 end
 
+-- strategic map (M2) ----------------------------------------------------------
+local function map_xy(c)
+  return math.floor(c.x * 140 / 1280) + 4, math.floor(c.y * 32 / 800) + 6
+end
+
+local function map_all_ids()
+  local ids = {}
+  for cid in pairs(data().cities) do ids[#ids+1] = cid end
+  table.sort(ids)
+  return ids
+end
+
+local function map_move(dir)
+  local CD = data().cities
+  local cur = G.map_cur and CD[G.map_cur] and G.map_cur or cur_cid()
+  if not cur then return end
+  local bx, by = CD[cur].x, CD[cur].y
+  local best, bestsc = nil, nil
+  for _, cid in ipairs(map_all_ids()) do
+    if cid ~= cur then
+      local dx, dy = CD[cid].x - bx, CD[cid].y - by
+      local ok, sc
+      if dir == "right" then ok = dx > 20; sc = dx + 3 * math.abs(dy)
+      elseif dir == "left" then ok = dx < -20; sc = -dx + 3 * math.abs(dy)
+      elseif dir == "down" then ok = dy > 20; sc = dy + 3 * math.abs(dx)
+      else ok = dy < -20; sc = -dy + 3 * math.abs(dx) end
+      if ok and (not bestsc or sc < bestsc) then best, bestsc = cid, sc end
+    end
+  end
+  if best then G.map_cur = best end
+end
+
+local function draw_map()
+  local s, CD = G.s, data().cities
+  draw_common_head()
+  if not G.map_cur or not CD[G.map_cur] then G.map_cur = cur_cid() or map_all_ids()[1] end
+  put(4, 1, BOLD .. GOLD .. "戦略地圖" .. RESET .. DIM .. "  ←↑↓→ 移動  Enter 自領を選択  a この都市から攻撃  m/Esc 閉じる" .. RESET)
+  local occ = {}
+  local function take(row, x1, x2)
+    occ[row] = occ[row] or {}
+    for x = x1, x2 do if occ[row][x] then return false end end
+    for x = x1, x2 do occ[row][x] = true end
+    return true
+  end
+  -- city nodes first
+  for _, cid in ipairs(map_all_ids()) do
+    local c = s.cities[cid]
+    if c then
+      local col, row = map_xy(CD[cid])
+      local colr = c.fid and fc(c.fid) or DIM
+      local nm = CD[cid].name
+      local mark = cid == G.map_cur and "▸" or " "
+      if take(row, col - 1, col + dwidth(nm)) then
+        put(row, col - 1, (cid == G.map_cur and BOLD or "") .. colr .. mark .. nm .. RESET)
+      end
+    end
+  end
+  -- adjacency lines through free cells
+  local seen = {}
+  for a, ac in pairs(CD) do
+    for _, b in ipairs(ac.adj) do
+      local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
+      if not seen[key] and CD[b] then
+        seen[key] = true
+        local bc = CD[b]
+        local x1, y1 = map_xy(ac)
+        local x2, y2 = map_xy(bc)
+        local steps = math.max(math.abs(x2 - x1), math.abs(y2 - y1))
+        if steps > 2 then
+          local g = (math.abs(x2 - x1) > 2 * math.abs(y2 - y1)) and "─"
+            or (math.abs(y2 - y1) > 2 * math.abs(x2 - x1) and "│" or "·")
+          for i = 2, steps - 2 do
+            local px = x1 + math.floor((x2 - x1) * i / steps)
+            local py = y1 + math.floor((y2 - y1) * i / steps)
+            if take(py, px, px) then put(py, px, DIM .. g .. RESET) end
+          end
+        end
+      end
+    end
+  end
+  -- cursor city info footer
+  local cid = G.map_cur
+  local c = s.cities[cid]
+  if c then
+    local own = c.fid and s.factions[c.fid].name or "野"
+    local colr = c.fid and fc(c.fid) or DIM
+    put(G.rows - 6, 1, BOLD .. colr .. CD[cid].name .. " " .. own .. RESET
+        .. WHITE .. string.format("  兵%d 農%d 商%d 城%d", c.troops, c.farm, c.trade, c.defi) .. RESET)
+    local adjn = {}
+    for _, n in ipairs(CD[cid].adj) do
+      local oc = s.cities[n]
+      adjn[#adjn+1] = (oc and oc.fid == s.player_fid and OKC or "") .. CD[n].name .. (oc and oc.fid == s.player_fid and RESET or "")
+    end
+    put(G.rows - 5, 1, DIM .. "隣接: " .. RESET .. table.concat(adjn, " "))
+  end
+end
+
 local function draw_play()
+  if G.mode == "map" then draw_map(); return end
   local s = G.s
   draw_common_head()
 
@@ -206,6 +304,7 @@ local function draw_play()
       "c  商業        g  城防",
       "a  攻撃        d  外交",
       "t  ターン終了  w  兵糧送付",
+      "m  戦略地図",
       "S  保存   L  読込",
     }) do put(y, CMD_X, WHITE .. h .. RESET); y = y + 1 end
     if G.msg ~= "" then put(y + 1, CMD_X, OKC .. clip(G.msg, 48) .. RESET) end
@@ -379,6 +478,29 @@ local function on_key(k, c)
 
   if G.mode == "msg" then G.mode = "play"; G.msg = "" end
 
+  if G.mode == "map" then
+    if k == "up" then map_move("up")
+    elseif k == "down" then map_move("down")
+    elseif k == "left" then map_move("left")
+    elseif k == "right" then map_move("right")
+    elseif k == "esc" then G.mode = "play"
+    elseif k == "char" and (c == "m" or c == "M") then G.mode = "play"
+    elseif k == "char" and (c == "a" or c == "A") then
+      local cid = G.map_cur
+      local c2 = s.cities[cid]
+      if c2 and c2.fid == s.player_fid then build_attack(cid) else set_msg("自領のみ攻撃可能") end
+    elseif k == "enter" then
+      local cid = G.map_cur
+      local c2 = s.cities[cid]
+      if c2 and c2.fid == s.player_fid then
+        G.sel_list = city_list_ids()
+        for i, id in ipairs(G.sel_list) do if id == cid then G.sel = i end end
+        G.mode = "play"
+      end
+    end
+    return
+  end
+
   if k == "up" or k == "char" and c == "k" then
     if G.mode == "attack" then G.atk_sel = math.max(1, G.atk_sel - 1)
     elseif G.mode == "diplo" then G.dip_sel = math.max(1, G.dip_sel - 1)
@@ -414,6 +536,7 @@ local function on_key(k, c)
       elseif c == "c" then do_cmd("devtrade", { city = cid })
       elseif c == "g" then do_cmd("fortify", { city = cid })
       elseif c == "a" then if cid then build_attack(cid) else set_msg("都市を選べ") end
+      elseif c == "m" then G.map_cur = cid; G.mode = "map"
       elseif c == "d" then build_diplo()
       elseif c == "t" then end_turn()
       elseif c == "S" then save_game()
@@ -440,6 +563,19 @@ M.on_key = on_key
 local function on_mouse(ev)
   if not G.s or ev.type ~= "release" and ev.type ~= "press" then return end
   local s = G.s
+  if G.mode == "map" then
+    -- click selects nearest city to click point (inverse of map_xy)
+    local bx = (ev.col - 4) * 1280 / 140
+    local by = (ev.row - 6) * 800 / 32
+    local best, bd
+    for cid in pairs(data().cities) do
+      local dx, dy = data().cities[cid].x - bx, data().cities[cid].y - by
+      local d = dx * dx + dy * dy
+      if not bd or d < bd then best, bd = cid, d end
+    end
+    if best then G.map_cur = best end
+    return
+  end
   if ev.row >= 4 and ev.row <= 3 + #G.sel_list and ev.col <= LIST_X + LIST_W then
     G.sel = ev.row - 3
     if G.mode == "msg" then G.mode = "play" end
