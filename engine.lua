@@ -209,9 +209,27 @@ end
 
 local function settle_captive(s, capt_fid, oid)
   local o = off(s, oid)
-  if not o then return end
+  if not o or o.status ~= "alive" then return end
   if o.fid and not o.orig_fid then o.orig_fid = o.fid end
   o.status = "captive"; o.captor = capt_fid; o.city = nil; o.loyal = 40 + ri(s, 0, 10)
+end
+
+-- fate of a defeated commander not taken captive: death or wounds (battle luck)
+local function settle_fate(s, oid, res, deadly)
+  local o = oid and off(s, oid)
+  if not o or o.status ~= "alive" then return end
+  local p_death = deadly and 0.20 or 0.10
+  local p_wound = deadly and 0.30 or 0.24
+  local r = rnd(s)
+  if r < p_death then
+    o.status = "dead"
+    if res then res.slain = oid end
+    log(s, string.format("%s、戦死", o.def.name), "warn")
+  elseif r < p_death + p_wound then
+    o.wound = ri(s, 3, 6)
+    if res then res.wounded = oid end
+    log(s, string.format("%s、重傷（%dターン）", o.def.name, o.wound), "warn")
+  end
 end
 
 -- Battle: attacker from fid at city `from` attacks `to`. lead = officer id.
@@ -251,6 +269,9 @@ function M.battle(s, from, to, lead)
     res.duel = { a = lead, b = genw.id, a_won = aw2 > dw2 }
     if res.duel.a_won then d_str = d_str * 0.7 else a_str = a_str * 0.7 end
     atk_win = a_str > d_str
+    -- the losing duellist pays a price (fate roll: death or wounds)
+    local dl = res.duel.a_won and res.duel.b or res.duel.a
+    settle_fate(s, dl, res, true)
   end
 
   if atk_win then
@@ -258,11 +279,13 @@ function M.battle(s, from, to, lead)
     local lose_b = B.troops
     A.troops = math.max(500, A.troops - lose_a)
     B.troops = ri(s, 300, 900)                    -- remnants survive
-    take_city(s, to, B.fid, A.fid)
-    local def = s.factions[B.fid]
-    if #M.cities_of(s, B.fid) == 0 then wipe_faction(s, B.fid) end
+    local def_fid = B.fid                      -- take_city mutates B.fid; capture first
+    take_city(s, to, def_fid, A.fid)
+    local def = s.factions[def_fid]
+    if #M.cities_of(s, def_fid) == 0 then wipe_faction(s, def_fid) end
     local cap = capture_check(s, (gen or genw) and (gen or genw).id)
-    if cap then settle_captive(s, A.fid, cap); res.captured = cap end
+    if cap then settle_captive(s, A.fid, cap); res.captured = cap
+    else settle_fate(s, (gen or genw) and (gen or genw).id, res, false) end
     res.msg = string.format("%s 攻略成功（%s→%s）", B.id and DEF.cities[to].name, fa.name, "落城")
     log(s, string.format("%s家、%sへ攻撃→%sを占領", fa.name, DEF.cities[from].name, DEF.cities[to].name), "war")
   else
@@ -271,7 +294,8 @@ function M.battle(s, from, to, lead)
     A.troops = math.max(200, A.troops - lose_a)
     B.troops = math.max(200, B.troops - lose_b)
     local cap = capture_check(s, lead)
-    if cap then settle_captive(s, B.fid, cap); res.captured = cap end
+    if cap then settle_captive(s, B.fid, cap); res.captured = cap
+    else settle_fate(s, lead, res, false) end
     B.morale = math.min(100, B.morale + 5)
     log(s, string.format("%s家の%s、%sの守りを撃退", fb.name, DEF.cities[to].name, fa.name), "war")
     res.msg = "撃退された"
@@ -449,18 +473,18 @@ local function ai_one(s, fid)
         foes[#foes+1] = { c = nc, id = n, fid2 = nc.fid }
       end
     end
-    if c.troops > 12000 and rnd(s) < 0.6 then  -- reinforce weakest own border
+    if c.troops > 8000 and rnd(s) < 0.6 then  -- reinforce weakest own border
       local weakest
       for _, n in ipairs(DEF.cities[c.id].adj) do
         local nc = s.cities[n]
         if nc.fid == fid and (#foes > 0) and (not weakest or nc.troops < weakest.troops) then weakest = nc end
       end
-      if weakest and c.troops - weakest.troops > 8000 then
+      if weakest and c.troops >= weakest.troops * 1.8 and c.troops - weakest.troops > 6000 then
         M.command(s, { type = "move", from = c.id, to = weakest.id, troops = c.troops - 6000, fid = fid })
       end
     end
     if #foes > 0 and not f.allies[fid] then
-      table.sort(foes, function(x, y) return x.c.troops < y.c.troops end)
+      table.sort(foes, function(x, y) return x.c.troops + x.c.defi*180 < y.c.troops + y.c.defi*180 end)
       local tgt = foes[1]
       local enemy_super = 0
       for _, oc in ipairs(M.cities_of(s, tgt.fid2)) do enemy_super = math.max(enemy_super, oc.troops) end
@@ -540,6 +564,12 @@ local function loyalty_tick(s)
 end
 
 local function deaths_tick(s)
+  for _, o in ipairs(s.officers) do
+    if o.wound and o.wound > 0 then
+      o.wound = o.wound - 1
+      if o.wound == 0 then log(s, o.def.name .. "、傷癒える", "info") end
+    end
+  end
   for _, o in ipairs(s.officers) do
     if o.status == "alive" then
       local d = o.def

@@ -65,12 +65,55 @@ print(string.format("after 40 turns: year=%d turn=%d cao_cities=%d factions_aliv
 local cap = { id="dummycap", name="TEST", zi="", born=0, died=0, camp="qun",
               ldr=50, war=50, int=50, pol=50, chr=50, hist=false }
 table.insert(data.officers, cap)
-local o2 = { id="dummycap", fid="yuan", city="ye", loyal=80, status="alive", def=cap }
+-- pick a faction that still exists after the 40-turn sim (wipes now actually happen)
+local home_fid, home_city
+for fid, f in pairs(s2.factions) do
+  if not f.dead then local cs = E.cities_of(s2, fid) if #cs > 0 then home_fid, home_city = fid, cs[1].id break end end
+end
+local o2 = { id="dummycap", fid=home_fid, city=home_city, loyal=80, status="alive", def=cap }
 table.insert(s2.officers, o2)
-o2.status = "captive"; o2.captor = "cao"; o2.orig_fid = "yuan"; o2.city = nil; o2.fid = nil
+o2.status = "captive"; o2.captor = "cao"; o2.orig_fid = home_fid; o2.city = nil; o2.fid = nil
 local fr = E.command(s2, { type = "fate", officer = "dummycap", fate = "release" })
 assert(fr.ok, "release: " .. fr.msg)
-assert(o2.status == "alive" and o2.fid == "yuan", "released goes home")
+assert(o2.status == "alive" and o2.fid == home_fid, "released goes home")
 table.remove(data.officers)
+
+-- wounds/death system
+local ws = E.new(data, nil, { player = "cao", historic = 2, seed = 777 })
+local anyw, anyd = false, false
+for i = 1, 40 do
+  E.end_turn(ws)
+  for _, o in ipairs(ws.officers) do
+    if o.wound and o.wound > 0 then anyw = true end
+    if o.status == "dead" then anyd = true end
+  end
+end
+assert(anyw or anyd, "wounds or deaths should occur in 40 war-torn turns")
+-- wounded officer excluded from best/officers_of
+local wid = nil
+for _, o in ipairs(ws.officers) do if o.wound and o.wound > 0 and o.city then wid = o.id end end
+if wid then
+  local wo = E.off(ws, wid)
+  local found = false
+  for _, o in ipairs(E.officers_of(ws, wo.city)) do if o.id == wid then found = true end end
+  assert(not found, "wounded must be excluded from officers_of")
+end
+print(string.format("wounds=%s deaths=%s", tostring(anyw), tostring(anyd)))
+
+-- invariant: 0 cities <=> faction dead (wipe bug regression)
+local inv = E.new(data, nil, { player = "cao", historic = 2, seed = 4242 })
+for i = 1, 40 do E.end_turn(inv) end
+for fid, f in pairs(inv.factions) do
+  local n = #E.cities_of(inv, fid)
+  assert((n == 0) == (f.dead == true), "wipe invariant broken: " .. fid .. " cities=" .. n .. " dead=" .. tostring(f.dead))
+end
+-- direct wipe check: last city taken must kill the faction
+local ws2 = E.new(data, nil, { seed = 999, historic = 0, player = "han" })
+for cid, c in pairs(ws2.cities) do if c.fid == "cao" and cid ~= "changyi" then c.fid = "han" end end
+ws2.cities.xiapi.fid = "yuan"; ws2.cities.xiapi.troops = 50000
+ws2.cities.changyi.troops = 500
+E.battle(ws2, "xiapi", "changyi", nil)
+assert(ws2.factions.cao.dead == true, "last city taken must wipe faction")
+print("wipe invariant OK")
 
 print("ALL TESTS PASS")
