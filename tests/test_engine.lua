@@ -97,8 +97,17 @@ end
 print(string.format("wounds=%s deaths=%s", tostring(anyw), tostring(anyd)))
 
 -- invariant: 0 cities <=> faction dead (wipe bug regression)
+local xp_before = {}
+for _, o in ipairs(data.officers) do xp_before[o.id] = { ldr = o.ldr, war = o.war } end
 local inv = E.new(data, nil, { player = "cao", historic = 2, seed = 4242 })
 for i = 1, 40 do E.end_turn(inv) end
+local xp_up = 0
+for _, o in ipairs(data.officers) do
+  local b = xp_before[o.id]
+  if b and (o.ldr > b.ldr or o.war > b.war) then xp_up = xp_up + 1 end
+end
+assert(xp_up > 0, "battle experience should raise at least one stat in 40 war turns")
+print("xp gains: " .. xp_up .. " officers")
 for fid, f in pairs(inv.factions) do
   local n = #E.cities_of(inv, fid)
   assert((n == 0) == (f.dead == true), "wipe invariant broken: " .. fid .. " cities=" .. n .. " dead=" .. tostring(f.dead))

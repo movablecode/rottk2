@@ -187,6 +187,16 @@ local function take_city(s, cid, from_fid, to_fid)
     end
   end
   c.morale = math.max(20, c.morale - 25)
+  c.defi = math.max(20, (c.defi or 40) - 12)   -- siege damages fortifications
+end
+
+-- battle experience: veterans improve slightly through fighting
+local function gain_xp(s, oid, stat, p)
+  if not oid then return end
+  local o = off(s, oid)
+  if o and o.status == "alive" and rnd(s) < (p or 0.35) then
+    o.def[stat] = math.min(100, o.def[stat] + 1)
+  end
 end
 M.take_city = take_city
 
@@ -293,6 +303,7 @@ function M.battle(s, from, to, lead)
     -- the losing duellist pays a price (fate roll: death or wounds)
     local dl = res.duel.a_won and res.duel.b or res.duel.a
     settle_fate(s, dl, res, true)
+    gain_xp(s, res.duel.a_won and lead or genw.id, "war", 0.9)
   end
 
   if atk_win then
@@ -301,6 +312,7 @@ function M.battle(s, from, to, lead)
     A.troops = math.max(500, A.troops - lose_a)
     B.troops = ri(s, 300, 900)                    -- remnants survive
     local def_fid = B.fid                      -- take_city mutates B.fid; capture first
+    gain_xp(s, lead, "ldr", 0.40)
     take_city(s, to, def_fid, A.fid)
     local def = s.factions[def_fid]
     if #M.cities_of(s, def_fid) == 0 then wipe_faction(s, def_fid) end
@@ -318,6 +330,7 @@ function M.battle(s, from, to, lead)
     if cap then settle_captive(s, B.fid, cap); res.captured = cap
     else settle_fate(s, lead, res, false) end
     B.morale = math.min(100, B.morale + 5)
+    gain_xp(s, gen and gen.id, "ldr", 0.40)   -- successful defenders learn too
     log(s, string.format("%s家の%s、%sの守りを撃退", fb.name, DEF.cities[to].name, fa.name), "war")
     res.msg = "撃退された" .. fate_note(s, res)
   end
