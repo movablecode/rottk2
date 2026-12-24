@@ -174,8 +174,61 @@ local function fchex(fid)
   return string.format("#%02x%02x%02x", c[1], c[2], c[3])
 end
 
--- pixel-layer strategic map (v0.7.1): full 2D pixel terrain, rivers, roads,
--- faction discs, Hangul px.text labels, and pixel header/footer bars.
+-- shared map frame geometry (used by both draw_map_px and on_mouse)
+local function map_frame_geom(pw, ph, cols, rows)
+  local CW, CH = pw / cols, ph / rows
+  local hh = math.max(28, CH * 1.45)
+  local fh = math.max(46, CH * 2.25)
+  local fx = CW * 1.0
+  local fy_top = hh + 6
+  local fw = pw - CW * 2.0
+  local fh_map = ph - hh - fh - 12
+  local pad_x = math.max(36, fw * 0.06)
+  local pad_y = math.max(28, fh_map * 0.09)
+  return CW, CH, hh, fh, fx, fy_top, fw, fh_map, pad_x, pad_y
+end
+
+local function city_radius(d)
+  return 8 + (d.pop or 50) * 0.12
+end
+
+-- convex hull (Andrew's monotone chain) for faction territory polygons
+local function convex_hull(pts)
+  if #pts < 3 then return pts end
+  table.sort(pts, function(a, b)
+    if a.x == b.x then return a.y < b.y end
+    return a.x < b.x
+  end)
+  local function cross(o, a, b)
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+  end
+  local lower = {}
+  for i = 1, #pts do
+    local p = pts[i]
+    while #lower >= 2 and cross(lower[#lower - 1], lower[#lower], p) <= 0 do
+      lower[#lower] = nil
+    end
+    lower[#lower + 1] = p
+  end
+  local upper = {}
+  for i = #pts, 1, -1 do
+    local p = pts[i]
+    while #upper >= 2 and cross(upper[#upper - 1], upper[#upper], p) <= 0 do
+      upper[#upper] = nil
+    end
+    upper[#upper + 1] = p
+  end
+  lower[#lower] = nil
+  upper[#upper] = nil
+  local out = {}
+  for i = 1, #lower do out[#out + 1] = lower[i] end
+  for i = 1, #upper do out[#out + 1] = upper[i] end
+  return out
+end
+
+-- pixel-layer strategic map (M-PIXEL-A): KOEI-style colored territories,
+-- rich terrain landmass, detailed rivers, mountain ranges, castle cities,
+-- capital pennants, roads, and header/footer bands.
 local function draw_map_px()
   if not G.tab then return false end
   local okpx, px = pcall(pyro.term.px, G.tab)
@@ -184,20 +237,10 @@ local function draw_map_px()
   local ok = pcall(function()
     px.clear()
     local pw, ph = px.size()
-    local CW, CH = pw / G.cols, ph / G.rows
-    local function sx(x_norm) return pw * x_norm end
-    local function sy(y_norm) return ph * y_norm end
-
-    -- frame bounds used for both drawing and normalizing all 28 cities
-    local hh = math.max(28, CH * 1.45)
-    local fh = math.max(46, CH * 2.25)
-    local fx = CW * 1.0
-    local fy_top = hh + 6
-    local fw = pw - CW * 2.0
-    local fh_map = ph - hh - fh - 12
-    local pad_x = math.max(28, fw * 0.05)
-    local pad_y = math.max(22, fh_map * 0.08)
-
+    local CW, CH, hh, fh, fx, fy_top, fw, fh_map, pad_x, pad_y =
+      map_frame_geom(pw, ph, G.cols, G.rows)
+    local function sx(x_norm) return fx + fw * x_norm end
+    local function sy(y_norm) return fy_top + fh_map * y_norm end
     local function cx(c)
       return fx + pad_x + (c.x / 1280.0) * (fw - pad_x * 2)
     end
@@ -205,92 +248,186 @@ local function draw_map_px()
       return fy_top + pad_y + (c.y / 800.0) * (fh_map - pad_y * 2)
     end
 
-    -- 1. Full dark terrain background (covers entire map screen)
-    px.fill_rect(0, 0, pw, ph, "#14151a")
+    -- 1. Base rich slate/earth canvas + left/right vignette dark bands
+    px.fill_rect(0, 0, pw, ph, "#142028")
+    pcall(px.fill_round_rect, 0, fy_top, fx + fw * 0.06, fh_map, 0, "#0e0f13aa")
+    pcall(px.fill_round_rect, fx + fw * 0.94, fy_top, pw - (fx + fw * 0.94), fh_map, 0, "#0e0f13aa")
 
-    -- 2. Stylized terrain blocks (plains, forests, highlands)
+    -- 2. KOEI-style colored landmass terrain blocks
+    -- Outer sea / eastern ocean
+    px.fill_rect(fx, fy_top, fw, fh_map, "#1a3b5c")
     pcall(px.fill_polygon, {
-      sx(0.06), sy(0.18), sx(0.28), sy(0.12), sx(0.46), sy(0.18),
-      sx(0.40), sy(0.40), sx(0.22), sy(0.46), sx(0.08), sy(0.36),
-    }, "#26221a") -- northwest highland / plateau
-    pcall(px.fill_polygon, {
-      sx(0.42), sy(0.14), sx(0.78), sy(0.12), sx(0.86), sy(0.36),
-      sx(0.68), sy(0.48), sx(0.40), sy(0.42),
-    }, "#1d2a22") -- north / central plains
-    pcall(px.fill_polygon, {
-      sx(0.08), sy(0.48), sx(0.36), sy(0.46), sx(0.46), sy(0.76),
-      sx(0.28), sy(0.86), sx(0.10), sy(0.78),
-    }, "#26221a") -- southwest mountains / basin
-    pcall(px.fill_polygon, {
-      sx(0.42), sy(0.48), sx(0.88), sy(0.44), sx(0.92), sy(0.80),
-      sx(0.66), sy(0.88), sx(0.40), sy(0.80),
-    }, "#1d2a22") -- south / jiangdong lowlands
-    -- coastal sea tint on east edge
-    pcall(px.fill_polygon, {
-      sx(0.88), sy(0.10), sx(1.00), sy(0.10), sx(1.00), sy(0.94),
-      sx(0.84), sy(0.92), sx(0.91), sy(0.68), sx(0.84), sy(0.40),
-    }, "#16202c")
-
-    -- 3. Major rivers (stylized Yellow & Yangtze ribbons)
+      sx(0.00), sy(0.00), sx(0.90), sy(0.00), sx(0.86), sy(0.16),
+      sx(0.92), sy(0.32), sx(0.87), sy(0.46), sx(0.94), sy(0.62),
+      sx(0.88), sy(0.82), sx(0.80), sy(1.00), sx(0.00), sy(1.00),
+    }, "#2b4a2e") -- lush continental base green
+    -- Lighter coastal shelf along eastern shore
     pcall(px.polyline, {
-      sx(0.12), sy(0.26), sx(0.28), sy(0.30), sx(0.40), sy(0.24),
-      sx(0.52), sy(0.36), sx(0.68), sy(0.33), sx(0.86), sy(0.26),
-    }, "#24425c", 6)
-    pcall(px.polyline, {
-      sx(0.14), sy(0.62), sx(0.32), sy(0.60), sx(0.48), sy(0.66),
-      sx(0.64), sy(0.58), sx(0.82), sy(0.56), sx(0.94), sy(0.58),
-    }, "#24425c", 7)
+      sx(0.90), sy(0.00), sx(0.86), sy(0.16), sx(0.92), sy(0.32),
+      sx(0.87), sy(0.46), sx(0.94), sy(0.62), sx(0.88), sy(0.82),
+      sx(0.80), sy(1.00),
+    }, "#3b76a088", 5)
+    -- Northwest highland plateau (warm ochre brown)
+    pcall(px.fill_polygon, {
+      sx(0.02), sy(0.04), sx(0.32), sy(0.04), sx(0.42), sy(0.22),
+      sx(0.36), sy(0.42), sx(0.14), sy(0.46), sx(0.02), sy(0.34),
+    }, "#524129")
+    -- North & central fertile plains (golden olive green)
+    pcall(px.fill_polygon, {
+      sx(0.36), sy(0.08), sx(0.80), sy(0.06), sx(0.86), sy(0.30),
+      sx(0.74), sy(0.48), sx(0.38), sy(0.44),
+    }, "#3c5a2f")
+    -- Southwest Shu/Yi mountains (deep olive brown)
+    pcall(px.fill_polygon, {
+      sx(0.04), sy(0.48), sx(0.34), sy(0.46), sx(0.42), sy(0.76),
+      sx(0.26), sy(0.94), sx(0.04), sy(0.86),
+    }, "#4a3b26")
+    -- South & Jiangdong emerald lowlands
+    pcall(px.fill_polygon, {
+      sx(0.40), sy(0.48), sx(0.88), sy(0.46), sx(0.90), sy(0.78),
+      sx(0.68), sy(0.94), sx(0.38), sy(0.88),
+    }, "#265238")
 
-    -- 4. Map frame
-    pcall(px.round_rect, fx, fy_top, fw, fh_map, 10, "#6b5d3faa", 2)
-
-    -- 5. Roads (unique adjacency pairs)
-    local seen = {}
+    -- 3. Faction territory fills (translucent convex hull + soft city aura)
     local CD = data().cities
+    local by_fid = {}
+    for _, cid in ipairs(map_all_ids()) do
+      local c = s.cities[cid]
+      local d = CD[cid]
+      if c and c.fid and d then
+        by_fid[c.fid] = by_fid[c.fid] or {}
+        by_fid[c.fid][#by_fid[c.fid] + 1] = { x = cx(d), y = cy(d) }
+      end
+    end
+    local fids = {}
+    for fid in pairs(by_fid) do fids[#fids + 1] = fid end
+    table.sort(fids)
+    for _, fid in ipairs(fids) do
+      local pts = by_fid[fid]
+      local hex = fchex(fid)
+      -- soft per-city territory aura circles (guarantees 1-2 city factions show strong color)
+      for i = 1, #pts do
+        pcall(px.fill_circle, pts[i].x, pts[i].y, 44, hex .. "38")
+      end
+      -- expanded convex hull polygon for multi-city empires
+      if #pts >= 3 then
+        local hull = convex_hull(pts)
+        local mcx, mcy = 0, 0
+        for i = 1, #hull do mcx = mcx + hull[i].x; mcy = mcy + hull[i].y end
+        mcx, mcy = mcx / #hull, mcy / #hull
+        local poly = {}
+        local pad = 34
+        for i = 1, #hull do
+          local dx, dy = hull[i].x - mcx, hull[i].y - mcy
+          local len = math.sqrt(dx * dx + dy * dy)
+          if len < 1 then len = 1 end
+          poly[#poly + 1] = hull[i].x + (dx / len) * pad
+          poly[#poly + 1] = hull[i].y + (dy / len) * pad
+        end
+        pcall(px.fill_polygon, poly, hex .. "42")
+        pcall(px.polyline, poly, hex .. "aa", 2, true)
+      end
+    end
+
+    -- 4. Major rivers: Yellow River (15 seg) & Yangtze River (15 seg) + Han tributary
+    local yellow = {
+      sx(0.06), sy(0.24), sx(0.12), sy(0.20), sx(0.19), sy(0.25), sx(0.25), sy(0.29),
+      sx(0.31), sy(0.23), sx(0.36), sy(0.17), sx(0.42), sy(0.19), sx(0.46), sy(0.27),
+      sx(0.50), sy(0.35), sx(0.57), sy(0.36), sx(0.64), sy(0.33), sx(0.71), sy(0.29),
+      sx(0.77), sy(0.26), sx(0.83), sy(0.23), sx(0.89), sy(0.20), sx(0.95), sy(0.19),
+    }
+    pcall(px.polyline, yellow, "#3d6ea8cc", 4)
+    pcall(px.polyline, yellow, "#7cb4f066", 1.5)
+
+    local yangtze = {
+      sx(0.06), sy(0.64), sx(0.12), sy(0.66), sx(0.18), sy(0.62), sx(0.24), sy(0.59),
+      sx(0.31), sy(0.63), sx(0.37), sy(0.66), sx(0.43), sy(0.62), sx(0.49), sy(0.58),
+      sx(0.56), sy(0.61), sx(0.62), sy(0.59), sx(0.69), sy(0.55), sx(0.75), sy(0.54),
+      sx(0.81), sy(0.56), sx(0.87), sy(0.55), sx(0.93), sy(0.57), sx(0.99), sy(0.56),
+    }
+    pcall(px.polyline, yangtze, "#3d6ea8cc", 4)
+    pcall(px.polyline, yangtze, "#7cb4f066", 1.5)
+
+    local han_river = {
+      sx(0.32), sy(0.40), sx(0.38), sy(0.45), sx(0.45), sy(0.49),
+      sx(0.51), sy(0.53), sx(0.56), sy(0.60),
+    }
+    pcall(px.polyline, han_river, "#3d6ea8aa", 2.5)
+
+    -- 5. Stylized mountain ridge clusters (11 ranges)
+    local peaks = {
+      { 0.10, 0.14 }, { 0.17, 0.12 }, { 0.24, 0.17 }, -- Qilian / NW
+      { 0.16, 0.40 }, { 0.28, 0.42 },                 -- Qinling
+      { 0.48, 0.12 }, { 0.54, 0.10 },                 -- Taihang
+      { 0.14, 0.56 }, { 0.18, 0.74 },                 -- Bashu SW
+      { 0.72, 0.74 }, { 0.78, 0.82 },                 -- Wuyi SE
+    }
+    for i = 1, #peaks do
+      local mx, my = sx(peaks[i][1]), sy(peaks[i][2])
+      local m1 = { mx - 16, my + 8, mx - 6, my - 10, mx + 2, my + 6, mx + 11, my - 8, mx + 20, my + 8 }
+      local m_snow = { mx - 9, my - 4, mx - 6, my - 10, mx - 3, my - 4 }
+      pcall(px.polyline, m1, "#6a5844cc", 2)
+      pcall(px.polyline, m_snow, "#b8a88c88", 1.5)
+    end
+
+    -- 6. Roads (unique adjacency pairs, width 2)
+    local seen = {}
     for a, ac in pairs(CD) do
       for _, b in ipairs(ac.adj) do
         local key = a < b and (a .. "|" .. b) or (b .. "|" .. a)
         if not seen[key] and CD[b] then
           seen[key] = true
-          pcall(px.polyline, { cx(ac), cy(ac), cx(CD[b]), cy(CD[b]) }, "#8d7a5a77", 2)
+          pcall(px.polyline, { cx(ac), cy(ac), cx(CD[b]), cy(CD[b]) }, "#c4b080aa", 2)
         end
       end
     end
 
-    -- 6. City discs + Hangul px.text labels
+    -- 7. Outer gold/bronze map frame
+    pcall(px.round_rect, fx, fy_top, fw, fh_map, 10, "#b89c58cc", 2)
+
+    -- 8. Cities: larger faction disc + castle-keep round_rect + capital pennant flag
     local px_text_ok = (type(px.text) == "function")
     for _, cid in ipairs(map_all_ids()) do
       local c = s.cities[cid]
       local d = CD[cid]
       if c then
         local x, y = cx(d), cy(d)
-        local r = 6 + (d.pop or 50) * 0.11
-        -- subtle dark rim for contrast against terrain/rivers
-        pcall(px.fill_circle, x, y, r + 2, "#0d0e12")
+        local r = city_radius(d)
+        local hex = c.fid and fchex(c.fid) or "#5a564e"
+        -- dark shadow ring
+        pcall(px.fill_circle, x, y, r + 2, "#0d0e12cc")
+        -- main faction disc
+        pcall(px.fill_circle, x, y, r, hex)
+        -- inner castle-keep rounded square
+        local kw = r * 0.92
+        pcall(px.fill_round_rect, x - kw * 0.5, y - kw * 0.5, kw, kw, 2, "#1c1e26aa")
+        pcall(px.round_rect, x - kw * 0.5, y - kw * 0.5, kw, kw, 2, "#f4e8c0cc", 1.2)
+        -- capital gold ring + triangular pennant flag
         if c.fid then
-          pcall(px.fill_circle, x, y, r, fchex(c.fid))
           local fd = s.factions[c.fid]
           if fd and fd.capital == cid then
-            pcall(px.round_rect, x - r - 4, y - r - 4, (r + 4) * 2, (r + 4) * 2, r + 4, "#e8c860dd", 2)
+            pcall(px.round_rect, x - r - 4, y - r - 4, (r + 4) * 2, (r + 4) * 2, r + 4, "#e8c860", 2)
+            local px0, py0 = x, y - r - 4
+            pcall(px.polyline, { px0, py0, px0, py0 - 15 }, "#f4dc6c", 2)
+            pcall(px.fill_polygon, { px0, py0 - 15, px0 + 13, py0 - 10, px0, py0 - 5 }, "#e8c860")
           end
-        else
-          pcall(px.fill_circle, x, y, r, "#4a4740")
         end
+        -- selected city bright highlight
         if cid == G.map_cur then
-          pcall(px.round_rect, x - r - 7, y - r - 7, (r + 7) * 2, (r + 7) * 2, r + 7, "#ffffff", 2)
+          pcall(px.round_rect, x - r - 7, y - r - 7, (r + 7) * 2, (r + 7) * 2, r + 7, "#ffffff", 2.5)
         end
         if px_text_ok then
-          local lcol = (cid == G.map_cur) and "#ffe27a" or (c.fid and "#f4f4f8" or "#9aa0b0")
-          local lsz = (cid == G.map_cur) and 17 or 15
+          local lcol = (cid == G.map_cur) and "#ffe27a" or (c.fid and "#f4f4f8" or "#b0b6c4")
+          local lsz = (cid == G.map_cur) and 16 or 14
           local lx = x - (dwidth(d.name) * lsz * 0.28)
-          pcall(px.text, lx, y + r + 4, d.name, lsz, lcol)
+          pcall(px.text, lx, y + r + 3, d.name, lsz, lcol)
         end
       end
     end
 
-    -- 7. Top pixel header bar
+    -- 9. Top pixel header bar
     px.fill_rect(0, 0, pw, hh, "#1c1e26")
-    px.fill_rect(0, hh, pw, 2, "#6b5d3faa")
+    px.fill_rect(0, hh, pw, 2, "#b89c58cc")
     if px_text_ok then
       local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
       local f = s.factions[s.player_fid]
@@ -301,10 +438,10 @@ local function draw_map_px()
       pcall(px.text, CW * 1.2, hh * 0.22, hdr, 16, "#f4d36a")
     end
 
-    -- 8. Bottom pixel info bar
+    -- 10. Bottom pixel info bar
     local fy = ph - fh
     px.fill_rect(0, fy, pw, fh, "#1c1e26")
-    px.fill_rect(0, fy, pw, 2, "#6b5d3faa")
+    px.fill_rect(0, fy, pw, 2, "#b89c58cc")
     if px_text_ok then
       local cid = G.map_cur
       local c = cid and s.cities[cid]
@@ -326,7 +463,54 @@ local function draw_map_px()
 end
 M.px_frame = draw_map_px
 
--- pixel header band for domestic / city screen (v0.7.1)
+-- Portrait image loader & cache (M-IMG-B) ------------------------------------
+local PORTRAIT_CACHE = {}
+local _plugin_dir_cache = nil
+
+local function plugin_dir()
+  if _plugin_dir_cache ~= nil then return _plugin_dir_cache end
+  local dir = nil
+  if package and package.searchpath then
+    local ok, p = pcall(package.searchpath, "data.cities", package.path)
+    if ok and type(p) == "string" then
+      dir = p:match("^(.*)[/\\]data[/\\]cities%.lua$")
+    end
+  end
+  _plugin_dir_cache = dir or ""
+  return _plugin_dir_cache
+end
+
+local function load_portrait(px, oid)
+  if not px or not oid then return nil end
+  local cached = PORTRAIT_CACHE[oid]
+  if cached == false then return nil end
+  if cached ~= nil then return cached end
+  local dir = plugin_dir()
+  local rel = "data/portraits/" .. oid .. ".png"
+  local candidates = dir ~= "" and { dir .. "/" .. rel, rel } or { rel }
+  for _, path in ipairs(candidates) do
+    if type(px.load_image) == "function" then
+      local ok, handle = pcall(px.load_image, path)
+      if ok and handle then
+        PORTRAIT_CACHE[oid] = handle
+        return handle
+      end
+    end
+  end
+  PORTRAIT_CACHE[oid] = false
+  return nil
+end
+
+local function draw_portrait_card(px, oid, x, y, w, h, alpha)
+  if not px or type(px.image) ~= "function" then return false end
+  local handle = load_portrait(px, oid)
+  if not handle then return false end
+  local ok = pcall(px.image, handle, x, y, w, h, alpha or 1.0)
+  return ok
+end
+M.load_portrait = load_portrait
+
+-- pixel header band + portrait card + event dim band for domestic / city screen
 local function draw_city_px()
   if not G.tab or not G.s then return false end
   local okpx, px = pcall(pyro.term.px, G.tab)
@@ -336,6 +520,9 @@ local function draw_city_px()
     px.clear()
     local pw, ph = px.size()
     local CW, CH = pw / G.cols, ph / G.rows
+    -- Subtle dark tint over screen (semi-transparent so cell text stays crisp)
+    px.fill_rect(0, 0, pw, ph, "#191b2222")
+    -- Header band
     local hh = CH * 2.55
     px.fill_rect(0, 0, pw, hh, "#1c1e26")
     px.fill_rect(0, hh, pw, 2, "#6b5d3faa")
@@ -347,7 +534,7 @@ local function draw_city_px()
         f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
       )
       pcall(px.text, CW * 1.0, CH * 0.25, top, 17, "#f4d36a")
-      local cid = cur_cid()
+      local cid = G.sel_list and G.sel_list[G.sel]
       if cid and s.cities[cid] then
         local c = s.cities[cid]
         local sub = string.format(
@@ -355,6 +542,55 @@ local function draw_city_px()
           data().cities[cid].name, c.troops, c.farm, c.trade, c.defi, c.morale
         )
         pcall(px.text, CW * 1.0, CH * 1.35, sub, 15, "#e6e8f0")
+      end
+    end
+
+    -- Lead officer portrait card in upper-right panel area (px.image)
+    local cid = G.sel_list and G.sel_list[G.sel]
+    if cid and s.cities[cid] then
+      local offs = engine.officers_of(s, cid)
+      if #offs > 0 then
+        table.sort(offs, function(a, b)
+          local sa = (a.def.ldr or 0) + (a.def.war or 0) + (a.def.int or 0) + (a.def.pol or 0) + (a.def.chr or 0)
+          local sb = (b.def.ldr or 0) + (b.def.war or 0) + (b.def.int or 0) + (b.def.pol or 0) + (b.def.chr or 0)
+          return sa > sb
+        end)
+        local lead = offs[1]
+        -- Try lead first; fall back to faction ruler or any stationed officer with a card
+        local card_oid = nil
+        if lead and load_portrait(px, lead.id) then
+          card_oid = lead.id
+        else
+          for _, o in ipairs(offs) do
+            if load_portrait(px, o.id) then card_oid = o.id; break end
+          end
+        end
+        if not card_oid then
+          local scf = data().scenario.factions[s.player_fid]
+          if scf and scf.ruler and load_portrait(px, scf.ruler) then
+            card_oid = scf.ruler
+          end
+        end
+        if card_oid then
+          local card_h = math.min(280, math.floor(ph * 0.40))
+          local card_w = math.floor(card_h * 0.75)
+          local card_x = math.max(0, pw - card_w - math.floor(CW * 1.5))
+          local card_y = math.floor(hh + 14)
+          -- subtle drop shadow behind card
+          px.fill_rect(card_x + 4, card_y + 4, card_w, card_h, "#00000066")
+          draw_portrait_card(px, card_oid, card_x, card_y, card_w, card_h, 1.0)
+        end
+      end
+    end
+
+    -- Event / message dim band when a modal message is shown
+    if G.mode == "msg" and G.msg ~= "" then
+      local my = math.floor(ph * 0.78)
+      local mh = math.floor(CH * 2.2)
+      px.fill_rect(0, my, pw, mh, "#0b0d12aa")
+      px.fill_rect(0, my, pw, 2, "#e5c07b99")
+      if type(px.text) == "function" then
+        pcall(px.text, CW * 2.0, my + 8, clip(G.msg, 80), 15, "#f4d36a")
       end
     end
   end)
@@ -773,12 +1009,37 @@ local function on_mouse(ev)
   if not G.s or ev.type ~= "release" and ev.type ~= "press" then return end
   local s = G.s
   if G.mode == "map" then
-    -- click selects nearest city to click point (inverse of map_xy)
+    local CD = data().cities
+    if G.px_on and G.tab then
+      local okpx, pw, ph = pcall(function() return pyro.term.px(G.tab).size() end)
+      if okpx and pw and ph then
+        local CW, CH, _, _, fx, fy_top, fw, fh_map, pad_x, pad_y =
+          map_frame_geom(pw, ph, G.cols, G.rows)
+        local mx = (ev.col - 0.5) * CW
+        local my = (ev.row - 0.5) * CH
+        local best, bd, hit
+        for cid, d in pairs(CD) do
+          local cx = fx + pad_x + (d.x / 1280.0) * (fw - pad_x * 2)
+          local cy = fy_top + pad_y + (d.y / 800.0) * (fh_map - pad_y * 2)
+          local r = city_radius(d) + 8
+          local dx, dy = cx - mx, cy - my
+          local dist2 = dx * dx + dy * dy
+          if dist2 <= r * r and (not hit or dist2 < bd) then
+            hit, best, bd = true, cid, dist2
+          elseif not hit and (not bd or dist2 < bd) then
+            best, bd = cid, dist2
+          end
+        end
+        if best then G.map_cur = best end
+        return
+      end
+    end
+    -- fallback text-map hit-test (inverse of map_xy)
     local bx = (ev.col - 4) * 1280 / 140
     local by = (ev.row - 6) * 800 / 32
     local best, bd
-    for cid in pairs(data().cities) do
-      local dx, dy = data().cities[cid].x - bx, data().cities[cid].y - by
+    for cid in pairs(CD) do
+      local dx, dy = CD[cid].x - bx, CD[cid].y - by
       local d = dx * dx + dy * dy
       if not bd or d < bd then best, bd = cid, d end
     end
