@@ -234,6 +234,21 @@ function M.new(data, scenario_id, opts)
   M.add_relation(s, "zhouyu", "zhugeliang", -20)
   M.add_relation(s, "sunce", "zhouyu", 80)
   M.add_relation(s, "lubu", "dongzhuo", -30)
+  -- Emergent deterministic trait-based intra-faction friendships & rivalries
+  for _, o1 in ipairs(s.officers) do
+    if o1.fid and o1.traits then
+      for _, o2 in ipairs(s.officers) do
+        if o2.fid == o1.fid and o1.id < o2.id and o2.traits and M.get_relation(s, o1.id, o2.id) == 0 then
+          local t1, t2 = o1.traits, o2.traits
+          if (t1.benevolence or 6) >= 9 and (t2.benevolence or 6) >= 9 then
+            M.add_relation(s, o1.id, o2.id, 35)
+          elseif (t1.ambition or 6) >= 10 and (t2.ambition or 6) >= 10 and (t1.caution or 6) <= 6 then
+            M.add_relation(s, o1.id, o2.id, -32)
+          end
+        end
+      end
+    end
+  end
 
   log(s, string.format("%s 시나리오 시작 · 플레이어 세력: %s", sc.title, s.factions[s.player_fid] and s.factions[s.player_fid].name or "?"), "event")
   return s
@@ -654,12 +669,24 @@ function M.command(s, cmd)
         r.persuade_line = line
         return r
       end
-      -- M11: High ambition / low benevolence captive may flee or die on rejection
+      -- M11/v0.9.4: High ambition may die; high cunning may escape captivity on rejection
       local oa = (o.traits and o.traits.ambition) or 6
+      local oc = (o.traits and o.traits.cunning) or 6
       if oa >= 10 and rnd(s) < 0.25 then
         o.status = "dead"; o.captor = nil
         log(s, o.def.name .. ", 절개를 지켜 자결", "warn")
         return err("등용 거절 — 자결")
+      elseif oc >= 8 and rnd(s) < 0.30 then
+        o.status = "alive"; o.captor = nil
+        local home_f = o.orig_fid and s.factions[o.orig_fid]
+        if home_f and not home_f.dead then
+          o.fid = o.orig_fid; o.city = home_f.cap; o.loyal = 65
+        else
+          o.fid = nil; o.city = nil; o.loyal = 55
+        end
+        o.orig_fid = nil
+        log(s, o.def.name .. ", 감시망을 뚫고 탈주!", "warn")
+        return err("등용 거절 — 탈주")
       end
       local rej = err("등용 거절 — \"내 뜻은 꺾을 수 없소!\"")
       rej.persuade_line = "내 뜻은 꺾을 수 없소!"
@@ -798,10 +825,11 @@ local function economy(s)
         local mult = m == "가을" and 1.15 or m == "겨울" and 0.85 or 1.0
         local blds = c.buildings or {}
         local mkt_bonus = blds.market and 35 or 0
+        local civ_bonus = blds.civil and 1 or 0
         inc = inc + (c.farm*2.6 + c.trade*3.0 + d.pop*0.4) * mult * (0.9 + c.morale/300) + mkt_bonus
         upk = upk + c.troops * 0.006
         c.morale = math.min(100, c.morale + 1 + (blds.hospital and 2 or 0) + (blds.shrine and 1 or 0))
-        c.dev_pts = math.min(200, (c.dev_pts or 0) + 4)
+        c.dev_pts = math.min(200, (c.dev_pts or 0) + 4 + civ_bonus)
         if blds.shrine then has_shrine = true end
       end
       -- M11 legitimacy drift: Luoyang (Emperor) or Shrine boosts legitimacy

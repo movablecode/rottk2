@@ -1080,6 +1080,17 @@ local DEL_TASKS = {
 }
 local BLD_LIST = { "market", "hospital", "barracks", "shrine", "civil" }
 
+local function city_bld_badges(c)
+  if not c or not c.buildings then return "" end
+  local tags = {}
+  if c.buildings.market then tags[#tags + 1] = "시" end
+  if c.buildings.hospital then tags[#tags + 1] = "병" end
+  if c.buildings.barracks then tags[#tags + 1] = "영" end
+  if c.buildings.shrine then tags[#tags + 1] = "제" end
+  if c.buildings.civil then tags[#tags + 1] = "토" end
+  return #tags > 0 and ("[" .. table.concat(tags, "") .. "]") or ""
+end
+
 local function draw_play()
   if G.mode == "map" then draw_map(); return end
   if G.mode == "inspect" then draw_inspect(); return end
@@ -1099,9 +1110,11 @@ local function draw_play()
     local d = data().cities[cid]
     local y = 4 + i
     local mark = (i == G.sel) and (G.mode == "play" and OKC or DIM) or WHITE
+    local lv = engine.city_dev_level and engine.city_dev_level(c) or 1
     put(y, LIST_X, (i == G.sel) and "▸" or " ")
-    put(y, LIST_X + 1, mark .. pad(d.name, 12) .. RESET
-        .. DIM .. string.format("병%6d 농%d 상%d 성%d 충%d", c.troops, c.farm, c.trade, c.defi, c.morale) .. RESET
+    put(y, LIST_X + 1, mark .. pad(d.name, 10) .. RESET
+        .. DIM .. string.format("Lv%d 병%5d 농%d 상%d 성%d", lv, c.troops, c.farm, c.trade, c.defi) .. RESET
+        .. (city_bld_badges(c) ~= "" and (GOLD .. city_bld_badges(c) .. RESET) or "")
         .. (c.used and (WARN .. " 완료") or ""))
   end
 
@@ -1157,12 +1170,16 @@ local function draw_play()
   elseif G.mode == "build" then
     local cid = G.sel_list and G.sel_list[G.sel]
     local c = cid and s.cities[cid]
+    local BLD_DESC = {
+      market = "+금35/턴", hospital = "+사기2/턴", barracks = "+징병15%",
+      shrine = "+정통1/턴", civil = "+내정6/+개발P",
+    }
     put(y, CMD_X, BOLD .. GOLD .. string.format("도시 건물 (개발P:%d)", c and (c.dev_pts or 0) or 0) .. RESET); y = y + 1
     for i, bkey in ipairs(BLD_LIST) do
       local built = c and c.buildings and c.buildings[bkey]
       local lbl = engine.BUILDING_LABEL and engine.BUILDING_LABEL[bkey] or bkey
       local cost = engine.BUILDING_COST and engine.BUILDING_COST[bkey] or 250
-      put(y, CMD_X, (built and OKC or WHITE) .. i .. " " .. lbl .. (built and " [완공]" or (" 금" .. cost)) .. RESET); y = y + 1
+      put(y, CMD_X, (built and OKC or WHITE) .. i .. " " .. lbl .. " " .. (BLD_DESC[bkey] or "") .. (built and " [완공]" or (" 금" .. cost)) .. RESET); y = y + 1
     end
     put(y + 1, CMD_X, DIM .. "1~5 건설  Esc 취소" .. RESET)
   elseif G.mode == "attack" then

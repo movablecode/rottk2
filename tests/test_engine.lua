@@ -211,6 +211,15 @@ local br2 = E.command(ts1, { type = "build", city = "changyi", building = "civil
 assert(br2.ok and ts1.cities.changyi.buildings.civil == true, "build civil failed: " .. tostring(br2.msg))
 assert(E.city_dev_level(ts1.cities.changyi) >= 1, "city_dev_level >= 1")
 assert(E.city_relation_mult(ts1, "changyi", "caocao") >= 0.94, "city_relation_mult sane")
+-- v0.9.4: audit all 92 scenes have valid schema & year bounds
+local seen_sc = {}
+for _, sc in ipairs(data.dialogues.SCENES) do
+  assert(sc.id and not seen_sc[sc.id], "dup/missing scene id: " .. tostring(sc.id))
+  seen_sc[sc.id] = true
+  assert(sc.title and #sc.title > 0, "missing title: " .. sc.id)
+  assert(type(sc.lines) == "table" and #sc.lines >= 1, "missing lines: " .. sc.id)
+  assert(type(sc.year) == "number" and sc.year >= 184 and sc.year <= 280, "bad year: " .. sc.id)
+end
 print("M11 grand strategy OK")
 
 print("ALL TESTS PASS")
