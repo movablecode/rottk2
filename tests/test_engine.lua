@@ -442,4 +442,16 @@ local rej = E.command(mc7_s, { type = "faction_demand", faction_key = "war", dec
 assert(rej.ok and mc7_s.factions.cao.civil_war_risk > 0, "reject raises civil war risk")
 print(string.format("MC7 court/factions OK (inc=%.2f, bat=%.2f, risk=%d%%)", cmods.income_mult, cmods.battle_mult, mc7_s.factions.cao.civil_war_risk))
 
+-- MC8: Narrative expansion (SCENES >= 112, CHAR_LINES victory/defeat/wander/dying)
+assert(#data.dialogues.SCENES >= 112, "MC8 expected >= 112 scenes, got " .. #data.dialogues.SCENES)
+local mc8_req = { "caocao", "liubei", "sunquan", "yuanshu", "lubu", "diaochan", "fazheng", "pangtong", "dengzhi", "zhouyu", "lusu", "luxun", "taishici", "xiahoudun", "caoren", "sunce" }
+for _, cid in ipairs(mc8_req) do
+  local cl = data.dialogues.CHAR_LINES[cid]
+  assert(cl, "MC8 missing CHAR_LINES for " .. cid)
+  for _, ctx in ipairs({ "victory", "defeat", "wander", "dying" }) do
+    assert(cl[ctx] and #cl[ctx] >= 2, "MC8 expected >=2 " .. ctx .. " lines for " .. cid)
+  end
+end
+print(string.format("MC8 narrative OK (%d scenes, %d chars checked)", #data.dialogues.SCENES, #mc8_req))
+
 print("ALL TESTS PASS")
