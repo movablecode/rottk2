@@ -10,6 +10,11 @@ STAGED = f"{SRC}/staged_src"
 PROCESSED = f"{SRC}/processed.txt"
 MIN_BYTES = 100_000
 
+VALID = set()
+import glob
+for f in glob.glob(f"{SRC}/p_*.id"):
+    VALID.add(open(f).read().strip())
+
 os.makedirs(STAGED, exist_ok=True)
 done = set(open(PROCESSED).read().split()) if os.path.exists(PROCESSED) else set()
 
@@ -17,6 +22,8 @@ for f in sorted(os.listdir(SRC)):
     if not f.endswith(".png"):
         continue
     oid = f[:-4]
+    if oid not in VALID:
+        continue
     if oid in done:
         continue
     path = os.path.join(SRC, f)
