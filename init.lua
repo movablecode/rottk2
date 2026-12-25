@@ -554,6 +554,12 @@ local function load_portrait_lg(px, oid)
   return load_portrait_from(px, PORTRAIT_LG_CACHE, "data/portraits_lg", oid, 288, 432)
 end
 
+-- Scene event illustrations (512x384, 16-color): data/illustrations/<scene_id>.png
+local ILLUS_CACHE = {}
+local function load_illus(px, sid)
+  return load_portrait_from(px, ILLUS_CACHE, "data/illustrations", sid, 512, 384)
+end
+
 -- Strict 1:1 portrait draw (no scaling -> pyro PxPrim::Image stays Nearest, zero bilinear blur).
 -- Centers native (nw, nh) image inside box (x, y, w, h).
 local function draw_portrait_card(px, oid, x, y, w, h, alpha, prefer_lg)
@@ -766,6 +772,17 @@ local function draw_dialogue_px()
     px.fill_rect(g.bx + 4, g.by + g.hh, g.bw - 8, 2, "#b89c58cc")
     -- Dialogue box border
     pcall(px.round_rect, g.bx + 10, g.box_y, g.bw - 20, g.box_h, 8, "#b89c58cc", 1.5)
+
+    -- Scene illustration behind portraits (1:1 native, no scaling -> nearest pixels stay sharp)
+    if dlg.id then
+      local illus = load_illus(px, dlg.id)
+      local area_h = g.box_y - g.port_area_y - 8
+      if illus and illus.w <= g.bw - 16 and illus.h <= area_h then
+        local ix = math.floor(g.bx + (g.bw - illus.w) * 0.5)
+        local iy = g.port_area_y + math.floor((area_h - illus.h) * 0.5)
+        pcall(px.image, illus.handle, ix, iy, illus.w, illus.h, 1.0)
+      end
+    end
 
     -- Left & right 1:1 portraits (lg when room allows, else 144x216; placeholder box if missing)
     local who = dlg.who or {}
