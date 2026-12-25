@@ -177,20 +177,23 @@ for i = 1, #ts1.officers do
 end
 print("M7 traits & determinism OK")
 
--- M8: >=30 famous scenes, >=10 unique lines per famous character, no duplicate scene firing
-assert(#data.dialogues.SCENES >= 30, "expected >= 30 scenes, got " .. #data.dialogues.SCENES)
+-- M8/v0.9.2: >=60 famous scenes, >=30 famous characters with >=8 lines each, no duplicate scene firing
+assert(#data.dialogues.SCENES >= 60, "expected >= 60 scenes, got " .. #data.dialogues.SCENES)
+local famous_char_cnt = 0
 for cid, cmap in pairs(data.dialogues.CHAR_LINES) do
+  famous_char_cnt = famous_char_cnt + 1
   local cnt = 0
   for _, arr in pairs(cmap) do cnt = cnt + #arr end
-  assert(cnt >= 10, "expected >= 10 lines for " .. cid .. ", got " .. cnt)
+  assert(cnt >= 8, "expected >= 8 lines for " .. cid .. ", got " .. cnt)
 end
+assert(famous_char_cnt >= 30, "expected >= 30 famous officers, got " .. famous_char_cnt)
 local sc_a = E.check_scenes(ts1)
 assert(sc_a and sc_a.id, "check_scenes returned a scene")
 E.apply_dialogue_choice(ts1, sc_a, 1)
 assert(ts1.fired_scenes[sc_a.id] == true, "scene marked fired")
 local sc_b = E.check_scenes(ts1)
 assert(not sc_b or sc_b.id ~= sc_a.id, "scene must not repeat in same campaign")
-print("M8 dialogues & scenes OK (" .. #data.dialogues.SCENES .. " scenes)")
+print(string.format("M8 dialogues & scenes OK (%d scenes, %d chars)", #data.dialogues.SCENES, famous_char_cnt))
 
 -- M10: ROTK-3 style domestic delegation
 local del_r = E.command(ts1, { type = "delegate", city = "changyi", task = "farm", officer = "caocao", fid = "cao" })

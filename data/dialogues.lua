@@ -38,7 +38,7 @@ M.SCENES = {
     cond = { min_year = 195 },
     lines = {
       { who = "zhouyu",     mood = "sharp", text = "조조의 백만 대군을 무엇으로 물리칠 수 있겠소?" },
-      { who = "zhugeliang", mood = "calm",  text = "손바닥에 '화(火)' 자 하나만 쓰면 그 답이 보입니다." },
+      { who = "zhugeliang", mood = "calm",  text = "손바닥에 '불 화' 자 하나만 쓰면 그 답이 보입니다." },
       { who = "zhouyu",     mood = "grin",  text = "하하, 공명의 뜻과 나의 뜻이 같구나!" },
     },
     choices = {
@@ -402,6 +402,368 @@ M.SCENES = {
       { text = "군세를 맡겨 단련한다", effect = { troops = 900, valour = 1 } },
     },
   },
+  -- v0.9.2 expanded famous scenes (33..62 -> total 62 scenes)
+  {
+    id = "yellow_turban_rise", title = "황건의 봉기", year = 184, who = { "zhangjiao", "liubei" },
+    cond = { min_year = 184, max_year = 192 },
+    lines = {
+      { who = "zhangjiao", mood = "wild", text = "창천은 이미 죽었으니 황천이 서야 할 때다!" },
+      { who = "liubei", mood = "solemn", text = "난세에 고통받는 백성들을 두고 볼 수만은 없소." },
+    },
+    choices = {
+      { text = "의병을 일으켜 질서를 세운다", effect = { troops = 1000, legitimacy = 3 } },
+      { text = "피난민을 구휼하며 민심을 얻는다", effect = { benevolence = 1, morale = 6 } },
+    },
+  },
+  {
+    id = "ten_attendants", title = "십상시의 난", year = 189, who = { "dongzhuo", "yuanshao" },
+    cond = { min_year = 189, max_year = 193 },
+    lines = {
+      { who = "yuanshao", mood = "angry", text = "환관들의 전횡을 끝내지 않으면 한실이 무너진다!" },
+      { who = "dongzhuo", mood = "grin", text = "어리석은 자들이 다투는 사이, 천자는 내 손에 들어오겠구나." },
+    },
+    choices = {
+      { text = "궁성의 병권을 장악한다", effect = { ambition = 1, troops = 800 } },
+      { text = "조정의 문신들을 규합한다", effect = { legitimacy = 4, gold = 300 } },
+    },
+  },
+  {
+    id = "coalition_oath", title = "반동탁 연합", year = 190, who = { "yuanshao", "caocao" },
+    cond = { min_year = 189, max_year = 196 },
+    lines = {
+      { who = "yuanshao", mood = "proud", text = "십팔로 제후들이여, 한실을 구하기 위해 칼을 들어라!" },
+      { who = "caocao", mood = "sharp", text = "맹세만 요란하고 앞장서는 자가 없구나. 내가 먼저 치겠다!" },
+    },
+    choices = {
+      { text = "연합군의 깃발 아래 결속한다", effect = { legitimacy = 4, morale = 5 } },
+      { text = "독자적으로 군사를 기동한다", effect = { ambition = 1, troops = 700 } },
+    },
+  },
+  {
+    id = "hulao_san_ying", title = "토원삼영 — 호뢰관", year = 190, who = { "guanyu", "lubu" },
+    cond = { min_year = 189, max_year = 198, city_owner = "luoyang" },
+    lines = {
+      { who = "guanyu", mood = "fierce", text = "네놈의 방천화극이 내 청룡언월도를 감당할 수 있겠느냐!" },
+      { who = "lubu", mood = "bold", text = "오랜만에 제법 버틸 만한 상대를 만났구나!" },
+    },
+    choices = {
+      { text = "형제와 합공해 기세를 꺾는다", effect = { valour = 1, morale = 7 } },
+      { text = "수비 진형을 다져 지구전으로 간다", effect = { defi = 6, caution = 1 } },
+    },
+  },
+  {
+    id = "imperial_seal", title = "옥새 발견", year = 191, who = { "sunjian", "yuanshu" },
+    cond = { min_year = 189, max_year = 199 },
+    lines = {
+      { who = "sunjian", mood = "shock", text = "우물 속에서 빛나는 이 물건... 전국옥새가 아닌가!" },
+      { who = "yuanshu", mood = "greedy", text = "그 옥새만 손에 넣으면 하늘의 뜻이 내게 온 것이다!" },
+    },
+    choices = {
+      { text = "옥새를 품고 강동으로 돌아간다", effect = { legitimacy = 6, ambition = 1 } },
+      { text = "비밀에 부치고 실력을 기른다", effect = { caution = 1, gold = 500 } },
+    },
+  },
+  {
+    id = "baimen_tower", title = "백문산 최후", year = 198, who = { "lubu", "caocao" },
+    cond = { min_year = 193, max_year = 205 },
+    lines = {
+      { who = "lubu", mood = "plead", text = "공께서 보병을 맡으시고 내게 기병을 주시면 천하를 얻으실 것이오!" },
+      { who = "caocao", mood = "cold", text = "정원과 동탁을 잊으라 하느냐? 여포를 믿을 수는 없다." },
+    },
+    choices = {
+      { text = "단호히 화근을 끊는다", effect = { caution = 1, legitimacy = 3 } },
+      { text = "재주를 아껴 회유를 시도한다", effect = { romantic = 1, gold = -200 } },
+    },
+  },
+  {
+    id = "wangyun_banquet", title = "연환의 연회", year = 192, who = { "diaochan", "dongzhuo" },
+    cond = { min_year = 189, max_year = 196 },
+    lines = {
+      { who = "diaochan", mood = "soft", text = "승상께서 이 가무 한 가락에 시름을 잊으시기를 바랍니다." },
+      { who = "dongzhuo", mood = "laugh", text = "허허, 천하의 미인과 술이 모두 내 것인데 무엇이 두려우랴!" },
+    },
+    choices = {
+      { text = "내부의 균열을 깊이 파고든다", effect = { cunning = 1, gold = 400 } },
+      { text = "측근의 경계를 강화한다", effect = { caution = 1, defi = 5 } },
+    },
+  },
+  {
+    id = "xuzhou_yield", title = "서주 양보", year = 194, who = { "taoqian", "liubei" },
+    cond = { min_year = 190, max_year = 200 },
+    lines = {
+      { who = "taoqian", mood = "weak", text = "늙은 몸으로는 백성을 지킬 수 없소. 현덕 공께서 서주를 맡아 주시오." },
+      { who = "liubei", mood = "humble", text = "어찌 병든 어른의 땅을 쉽게 받겠습니까? 사양하겠습니다." },
+    },
+    choices = {
+      { text = "백성을 위해 서주를 인수한다", effect = { legitimacy = 5, farm = 6 } },
+      { text = "먼저 구원군으로 의리를 보인다", effect = { benevolence = 1, morale = 6 } },
+    },
+  },
+  {
+    id = "wancheng_ambush", title = "완성의 야습", year = 197, who = { "caocao", "jiaxu" },
+    cond = { min_year = 192, max_year = 206 },
+    lines = {
+      { who = "jiaxu", mood = "calm", text = "방심한 밤을 노려 불을 지르면 천하의 조조도 발이 묶입니다." },
+      { who = "caocao", mood = "shock", text = "전위가 끝까지 성문을 지켰구나... 살아남은 것이 다행이다!" },
+    },
+    choices = {
+      { text = "호위대와 기강을 재정비한다", effect = { caution = 1, defi = 6 } },
+      { text = "곧장 반격의 병력을 모은다", effect = { troops = 900, valour = 1 } },
+    },
+  },
+  {
+    id = "baima_yanzhou", title = "백마·연진의 기병", year = 200, who = { "guanyu", "yuanshao" },
+    cond = { min_year = 193, max_year = 208 },
+    lines = {
+      { who = "yuanshao", mood = "arrogant", text = "안량과 문추가 앞장서니 누가 그 칼끝을 막을 수 있겠느냐!" },
+      { who = "guanyu", mood = "calm", text = "붉은 말 한 필과 언월도 하나면 충분하오." },
+    },
+    choices = {
+      { text = "기습 돌파로 적장을 꺾는다", effect = { valour = 1, morale = 8 } },
+      { text = "보병 방진을 굳건히 유지한다", effect = { defi = 6, caution = 1 } },
+    },
+  },
+  {
+    id = "wuchao_raid", title = "오소 군량 기습", year = 200, who = { "caocao", "zhanghe" },
+    cond = { min_year = 194, max_year = 208 },
+    lines = {
+      { who = "caocao", mood = "sharp", text = "군량 없는 대군은 모래성일 뿐이다. 오소에 불을 놓아라!" },
+      { who = "zhanghe", mood = "sigh", text = "원소의 귀가 열려 있었더라면 이런 패배는 없었을 텐데..." },
+    },
+    choices = {
+      { text = "전리품 군량을 거두어 들인다", effect = { gold = 700, farm = 5 } },
+      { text = "투항한 명장을 예우해 받아들인다", effect = { loyal = 8, benevolence = 1 } },
+    },
+  },
+  {
+    id = "guochao_clash", title = "과초쟁패", year = 199, who = { "caocao", "sunce" },
+    cond = { min_year = 193, max_year = 206 },
+    lines = {
+      { who = "sunce", mood = "fierce", text = "허창이 비어 있는 지금이야말로 북상할 절호의 기회다!" },
+      { who = "caocao", mood = "calm", text = "사자의 아들 손책이 제법이군. 강동의 기세가 매섭다." },
+    },
+    choices = {
+      { text = "국경 수비를 한층 강화한다", effect = { defi = 8, caution = 1 } },
+      { text = "외교로 강동과의 긴장을 늦춘다", effect = { gold = 300, legitimacy = 2 } },
+    },
+  },
+  {
+    id = "bowang_fire", title = "박망파의 첫 불길", year = 202, who = { "zhugeliang", "xiahoudun" },
+    cond = { min_year = 195, max_year = 212 },
+    lines = {
+      { who = "zhugeliang", mood = "calm", text = "협곡에 유인한 뒤 불을 놓으면 초전의 위엄이 설 것입니다." },
+      { who = "xiahoudun", mood = "furious", text = "숲과 풀이 온통 불바다구나! 아군을 서둘러 빼라!" },
+    },
+    choices = {
+      { text = "협곡 화공을 성공시킨다", effect = { morale = 8, cunning = 1 } },
+      { text = "퇴로를 지키며 피해를 줄인다", effect = { defi = 5, troops = 500 } },
+    },
+  },
+  {
+    id = "xinye_retreat", title = "신야의 민심", year = 208, who = { "liubei", "zhaoyun" },
+    cond = { min_year = 196, max_year = 212 },
+    lines = {
+      { who = "liubei", mood = "warm", text = "백성들이 스스로 따라나섰으니 어찌 그들을 버리고 가겠소!" },
+      { who = "zhaoyun", mood = "loyal", text = "하루 십 리를 가더라도 끝까지 백성과 함께 지키겠습니다." },
+    },
+    choices = {
+      { text = "백성과 끝까지 동행한다", effect = { benevolence = 2, legitimacy = 5 } },
+      { text = "기동 부대를 먼저 보낸다", effect = { troops = 700, caution = 1 } },
+    },
+  },
+  {
+    id = "chibi_fire", title = "적벽 화공", year = 208, who = { "zhouyu", "caocao" },
+    cond = { min_year = 196, max_year = 215 },
+    lines = {
+      { who = "zhouyu", mood = "fierce", text = "쇠사슬로 엮은 전선들이여, 오늘 밤 장강의 불꽃 속에 잠겨라!" },
+      { who = "caocao", mood = "shock", text = "북풍이 아니라 동남풍이라니! 배들이 모두 타오르는구나!" },
+    },
+    choices = {
+      { text = "연환선을 추격해 대승을 거둔다", effect = { morale = 10, gold = 500 } },
+      { text = "형주 요충지를 먼저 확보한다", effect = { farm = 6, trade = 6 } },
+    },
+  },
+  {
+    id = "jingzhou_contest", title = "형주 공방전", year = 209, who = { "zhouyu", "caoren" },
+    cond = { min_year = 196, max_year = 220 },
+    lines = {
+      { who = "caoren", mood = "firm", text = "남군의 성문 하나라도 쉽게 내어 줄 수는 없다!" },
+      { who = "zhouyu", mood = "sharp", text = "형주를 쥐는 자가 천하의 허리를 끊는 법이다." },
+    },
+    choices = {
+      { text = "성벽을 집중 포위한다", effect = { troops = 800, valour = 1 } },
+      { text = "보급로를 차단해 말린다", effect = { trade = 5, cunning = 1 } },
+    },
+  },
+  {
+    id = "single_blade", title = "단도부회", year = 215, who = { "guanyu", "lusu" },
+    cond = { min_year = 198, max_year = 222 },
+    lines = {
+      { who = "lusu", mood = "nervous", text = "형주의 세 군은 이제 약속대로 돌려주셔야 할 때입니다." },
+      { who = "guanyu", mood = "bold", text = "칼 한 자루만 들고 온 이 자리에서 대업을 논하자!" },
+    },
+    choices = {
+      { text = "기세로 담판을 주도한다", effect = { valour = 1, morale = 6 } },
+      { text = "동맹 유지를 위해 양보한다", effect = { legitimacy = 3, gold = 400 } },
+    },
+  },
+  {
+    id = "tong_pass", title = "동관의 추격", year = 211, who = { "machao", "caocao" },
+    cond = { min_year = 196, max_year = 220 },
+    lines = {
+      { who = "machao", mood = "furious", text = "붉은 포의를 입은 자가 조조다! 놓치지 마라!" },
+      { who = "caocao", mood = "panic", text = "수염을 자르고 갑옷을 벗어서라도 포위망을 뚫어라!" },
+    },
+    choices = {
+      { text = "서량 기병의 기세로 밀어붙인다", effect = { troops = 900, valour = 1 } },
+      { text = "이간계로 적의 균열을 만든다", effect = { cunning = 1, gold = 300 } },
+    },
+  },
+  {
+    id = "hefei_night", title = "합비의 팔백 기병", year = 215, who = { "zhangliao", "sunquan" },
+    cond = { min_year = 198, max_year = 226 },
+    lines = {
+      { who = "zhangliao", mood = "fierce", text = "동트기 전에 적의 본진을 쳐서 십만 대군의 기를 꺾는다!" },
+      { who = "sunquan", mood = "shock", text = "장료의 기세가 번개 같구나! 소요진을 서둘러 건너라!" },
+    },
+    choices = {
+      { text = "적진을 정면 돌파한다", effect = { morale = 10, valour = 1 } },
+      { text = "교량과 성채를 단단히 지킨다", effect = { defi = 8 } },
+    },
+  },
+  {
+    id = "luocheng_fall", title = "낙봉파의 별", year = 214, who = { "pangtong", "liubei" },
+    cond = { min_year = 197, max_year = 220 },
+    lines = {
+      { who = "pangtong", mood = "calm", text = "지름길을 택해 단번에 성도로 향할 수 있사옵니다." },
+      { who = "liubei", mood = "worried", text = "이 길이 너무 좁아 매복이 염려되오, 봉추." },
+    },
+    choices = {
+      { text = "정찰을 앞세워 신중히 진군한다", effect = { caution = 1, defi = 5 } },
+      { text = "기동력을 살려 단번에 돌파한다", effect = { troops = 800, morale = 4 } },
+    },
+  },
+  {
+    id = "yi_zhou_entry", title = "익주 평정", year = 214, who = { "liubei", "fazheng" },
+    cond = { min_year = 198, max_year = 225 },
+    lines = {
+      { who = "fazheng", mood = "sharp", text = "천부의 땅 익주는 험하고 비옥하니 왕업의 터전이 될 것입니다." },
+      { who = "liubei", mood = "solemn", text = "백성의 피해를 최소화하고 공정한 법령을 세우라." },
+    },
+    choices = {
+      { text = "농정과 상업을 크게 진흥한다", effect = { farm = 8, trade = 8 } },
+      { text = "험준한 관문을 먼저 보강한다", effect = { defi = 8, legitimacy = 3 } },
+    },
+  },
+  {
+    id = "white_coat_river", title = "백의도강", year = 219, who = { "lvmeng", "guanyu" },
+    cond = { min_year = 199, max_year = 225 },
+    lines = {
+      { who = "lvmeng", mood = "calm", text = "상인의 흰옷을 입고 강을 건너면 봉화대조차 눈치채지 못하리라." },
+      { who = "guanyu", mood = "shock", text = "등 뒤의 형주가... 어찌 이리 쉽게 흔들렸단 말이냐!" },
+    },
+    choices = {
+      { text = "은밀히 거점을 접수한다", effect = { cunning = 1, gold = 500 } },
+      { text = "민심을 달래어 질서를 잡는다", effect = { benevolence = 1, morale = 6 } },
+    },
+  },
+  {
+    id = "bloody_escape", title = "첩혈수자 — 맥성의 최후", year = 219, who = { "guanyu", "guanping" },
+    cond = { min_year = 200, max_year = 226 },
+    lines = {
+      { who = "guanping", mood = "resolute", text = "아버님, 마지막 한 순간까지 곁에서 길을 열겠습니다!" },
+      { who = "guanyu", mood = "solemn", text = "피가 갑옷을 적셔도 이 관우의 의리만은 꺾이지 않으리라." },
+    },
+    choices = {
+      { text = "결사 항전으로 명예를 지킨다", effect = { loyal = 10, morale = 6 } },
+      { text = "후일을 도모해 병력을 보존한다", effect = { caution = 1, troops = 600 } },
+    },
+  },
+  {
+    id = "five_tigers", title = "오장출세 — 오호대장군", year = 219, who = { "liubei", "huangzhong" },
+    cond = { min_year = 200, max_year = 228 },
+    lines = {
+      { who = "liubei", mood = "proud", text = "관우·장비·조운·마초·황충, 다섯 기둥이 한실의 방패요!" },
+      { who = "huangzhong", mood = "moved", text = "이 늙은 신하에게까지 큰 영예를 주시니 목숨으로 갚겠사옵니다." },
+    },
+    choices = {
+      { text = "오호장의 위엄을 천하에 알린다", effect = { legitimacy = 6, morale = 8 } },
+      { text = "군량과 무기를 넉넉히 포상한다", effect = { loyal = 8, gold = -200 } },
+    },
+  },
+  {
+    id = "yiling_campaign", title = "이릉 출병", year = 221, who = { "liubei", "zhaoyun" },
+    cond = { min_year = 200, max_year = 228 },
+    lines = {
+      { who = "liubei", mood = "furious", text = "의형제의 원수를 갚지 못한다면 이 제위가 무슨 소용인가!" },
+      { who = "zhaoyun", mood = "worried", text = "국적은 위나라요 오나라가 아닙니다. 부디 냉정해지십시오!" },
+    },
+    choices = {
+      { text = "결연히 동오 원정에 나선다", effect = { troops = 1000, morale = 5 } },
+      { text = "간언을 받아들여 내실을 다진다", effect = { caution = 1, farm = 6 } },
+    },
+  },
+  {
+    id = "guling_marsh", title = "고릉의 대치", year = 228, who = { "zhanghe", "jiangwei" },
+    cond = { min_year = 202, max_year = 238 },
+    lines = {
+      { who = "zhanghe", mood = "calm", text = "험준한 산골짜기마다 매복의 냄새가 짙게 배어 있구나." },
+      { who = "jiangwei", mood = "sharp", text = "적의 노장에게 한 치의 틈도 보여서는 안 된다." },
+    },
+    choices = {
+      { text = "지형을 활용해 정교하게 포위한다", effect = { cunning = 1, defi = 6 } },
+      { text = "기동전으로 측면의 허점을 친다", effect = { valour = 1, troops = 600 } },
+    },
+  },
+  {
+    id = "wooden_ox", title = "목우유마의 보급", year = 231, who = { "zhugeliang", "jiangwei" },
+    cond = { min_year = 203, max_year = 240 },
+    lines = {
+      { who = "zhugeliang", mood = "calm", text = "산길이 험해도 목우와 유마가 있으면 군량이 끊기지 않습니다." },
+      { who = "jiangwei", mood = "admire", text = "승상의 지혜는 병법뿐 아니라 기물에서도 끝이 없군요!" },
+    },
+    choices = {
+      { text = "보급 체계를 혁신한다", effect = { farm = 8, trade = 6 } },
+      { text = "아낀 힘으로 병력을 확충한다", effect = { troops = 800 } },
+    },
+  },
+  {
+    id = "wuzhang_autumn", title = "오장원의 가을바람", year = 234, who = { "zhugeliang", "simayi" },
+    cond = { min_year = 204, max_year = 245 },
+    lines = {
+      { who = "zhugeliang", mood = "solemn", text = "별빛이 흔들리나, 내가 쓰러진 뒤에도 이 진영은 무너지지 않으리라." },
+      { who = "simayi", mood = "awe", text = "죽은 공명이 산 중달을 쫓아내는구나... 과연 천하의 기재다!" },
+    },
+    choices = {
+      { text = "질서 정연한 철수를 완성한다", effect = { caution = 2, morale = 6 } },
+      { text = "마지막 위세로 적을 압박한다", effect = { legitimacy = 4, defi = 6 } },
+    },
+  },
+  {
+    id = "jin_sword_pass", title = "검각의 수비", year = 263, who = { "jiangwei", "dengai" },
+    cond = { min_year = 205, max_year = 265 },
+    lines = {
+      { who = "jiangwei", mood = "firm", text = "한 사람이 지키면 만 명이 못 뚫는 검각이 여기 있다!" },
+      { who = "dengai", mood = "bold", text = "정면이 막혔다면 험한 음평의 절벽을 타고 내려가리라!" },
+    },
+    choices = {
+      { text = "정면 요새를 철통같이 방어한다", effect = { defi = 10 } },
+      { text = "우회로를 대비해 예비대를 둔다", effect = { caution = 1, troops = 700 } },
+    },
+  },
+  {
+    id = "three_kingdoms_dawn", title = "삼국정립의 여명", year = 220, who = { "caopi", "sunquan" },
+    cond = { min_year = 200, max_year = 250 },
+    lines = {
+      { who = "caopi", mood = "proud", text = "한실의 시대는 저물고 이제 새로운 질서가 열렸다." },
+      { who = "sunquan", mood = "calm", text = "장강을 사이에 둔 균형 속에서 강동의 길을 묵묵히 걸어가겠소." },
+    },
+    choices = {
+      { text = "국가를 정비하고 정통성을 높인다", effect = { legitimacy = 8, trade = 5 } },
+      { text = "천하 통일의 군비를 준비한다", effect = { troops = 1000, morale = 5 } },
+    },
+  },
+
 }
 
 -- Per-character unique context lines (10+ lines each for top 12 famous officers).
@@ -587,7 +949,116 @@ M.CHAR_LINES = {
     search  = { "용기와 절개를 겸비한 무장이 있다면 천거해라.", "실력을 갖춘 자라면 출신을 따지지 않는다." },
     battle  = { "장료가 왔다! 울던 아이도 울음을 그치리라!", "적의 선봉을 베어 전군의 기세를 끌어올리자!" },
     idle    = { "관우와의 신의는 평생 잊지 않을 것이다.", "평온할수록 칼날을 더욱 날카롭게 갈아 둔다." },
+  },  -- v0.9.2 expanded famous officers (21..32 -> total 32 officers, 8+ lines each)
+  caopi = {
+    farm    = { "질서와 법령이 바로 서야 조세와 수확이 고르게 들어온다.", "묵묵히 백성을 안정시키는 것이 제왕의 도리다." },
+    trade   = { "교역을 장려하고 문화를 일으켜 위나라의 품격을 높이라.", "재정이 단단해야 변방의 사신들도 예를 갖춘다." },
+    recruit = { "기강과 학식을 겸비한 인재와 정예병을 함께 길러라.", "흔들리지 않는 근위대를 편성하겠다." },
+    fortify = { "낙양과 허창의 성벽을 높여 왕실의 권위를 세우라.", "궁성과 전선을 모두 치밀하게 다스려야 한다." },
+    search  = { "시와 문장에 밝고 실무에도 능한 선비를 등용하라.", "구품중정의 뜻에 맞게 인재를 살펴라." },
+    battle  = { "적의 흔들림을 노려 단호하게 명을 내리겠다.", "권위는 곧 승리의 무게에서 나온다." },
+    idle    = { "부왕의 그늘을 넘어 내 시대를 열어야 한다.", "좋은 시 한 수가 천 명의 군사를 대신하기도 하지." },
   },
+  caoren = {
+    farm    = { "성 안팎의 둔전을 챙겨 긴 농성에도 버틸 수 있게 하라.", "군량이 넉넉하면 적의 포위도 두렵지 않다." },
+    trade   = { "무기와 약재부터 넉넉히 들여와 수비력을 높이라.", "전선 도시일수록 물자 순환이 중요하다." },
+    recruit = { "끝까지 성문을 지킬 듬직한 병사들을 뽑아 두겠다.", "공격보다 어려운 것이 흔들리지 않는 수비다." },
+    fortify = { "이 조인이 지키는 성은 개미 한 마리도 넘지 못한다!", "성벽과 해자를 두 겹으로 점검해 두라." },
+    search  = { "침착하고 묵직한 무장이 있다면 내게 보내라.", "말만 앞서는 자는 전선에 세우지 않겠다." },
+    battle  = { "기세가 오른 적일수록 단단한 방패로 받아 꺾는다!", "아군을 믿고 진형을 단단히 지켜라!" },
+    idle    = { "화려한 공적보다 주공의 등을 지키는 일이 더 귀하다.", "오늘도 성벽 위에서 바람을 확인했다." },
+  },
+  xuhuang = {
+    farm    = { "군율이 선 둔전은 백성과 병사 모두에게 이롭다.", "과장 없이 꾸준하게 곡식을 쌓아라." },
+    trade   = { "필요한 군수품만 정확히 헤아려 거래하라.", "낭비를 막는 것이 큰 승리의 시작이다." },
+    recruit = { "진법과 대열을 완벽히 익힐 병사들만 엄선하겠다.", "한 몸처럼 움직이는 군대가 무적이다." },
+    fortify = { "주아부의 병법처럼 조용하고 빈틈없이 보루를 쌓아라.", "적이 틈을 찾지 못하게 완벽히 막겠다." },
+    search  = { "절도 있고 성실한 무관을 천거하고 싶다.", "실력은 결국 위기 속에서 드러나는 법이다." },
+    battle  = { "대부 도끼를 휘둘러 적의 중심 진형을 가르겠다!", "군령을 어기지 않고 정면에서 승리하리라!" },
+    idle    = { "관우와 나눈 우정은 변치 않으나 전장에서는 전력을 다한다.", "묵묵히 책임을 다하는 것이 나의 길이다." },
+  },
+  zhanghe = {
+    farm    = { "지형을 잘 읽고 밭과 수로를 배치하면 수확이 안정됩니다.", "앞날을 내다보는 준비가 최고의 전략입니다." },
+    trade   = { "물자가 원활히 돌도록 길목을 정비해 두십시오.", "군수와 교역은 한 몸처럼 맞물려 돌아갑니다." },
+    recruit = { "임기응변에 능한 유연한 병사들을 양성하겠습니다.", "변화하는 전황에 맞서는 훈련이 우선입니다." },
+    fortify = { "지세의 높낮이를 활용해 견고한 진지를 구축했습니다.", "적의 기습로를 미리 차단해 두어야 합니다." },
+    search  = { "고정관념에 갇히지 않는 현명한 장수를 찾고 싶습니다.", "시대를 읽는 눈이 가장 귀합니다." },
+    battle  = { "물처럼 흐르며 적의 빈틈을 노리는 것이 내 병법입니다!", "지형과 속도로 상대를 제압하겠다!" },
+    idle    = { "좋은 주군 아래에서 비로소 재주가 빛을 발하는 법이지요.", "오늘도 적의 움직임을 차분히 분석했습니다." },
+  },
+  jiaxu = {
+    farm    = { "조용히 식량을 비축해 두면 큰일이 났을 때 살아남습니다.", "드러내지 않고 실속만 챙기십시오." },
+    trade   = { "비밀리에 물자를 움직여 적의 눈을 피하십시오.", "이익이 되는 일이라면 말없이 진행하면 됩니다." },
+    recruit = { "쓸모 있는 자만 조용히 모아 두십시오. 과시는 금물입니다.", "무리가 커질수록 적의 경계도 커지는 법입니다." },
+    fortify = { "살아남는 것이 첫째, 이기는 것은 그다음입니다.", "은밀한 퇴로와 견고한 성문을 함께 갖추십시오." },
+    search  = { "겉으로 이름을 내는 자보다 숨어 지내는 실리파를 찾으십시오.", "위험을 읽을 줄 아는 자가 귀합니다." },
+    battle  = { "적이 스스로 무너지게 만드는 것이 가장 안전한 계책입니다.", "방심한 순간을 단 한 번에 찌르십시오." },
+    idle    = { "오래 사는 자가 결국 천하의 끝을 봅니다.", "지혜로운 자는 쓸데없는 적을 만들지 않습니다." },
+  },
+  pangtong = {
+    farm    = { "평범한 농정으로는 부족하오. 과감한 개간이 필요하오.", "큰 판을 벌이려면 군량부터 넉넉해야지." },
+    trade   = { "물길과 상단을 엮어 한 번에 큰 이익을 거두시지요.", "재물도 흐름을 타면 몇 배로 불어나는 법이오." },
+    recruit = { "기이한 재주를 가진 사내들도 받아들일 줄 알아야 하오.", "연환의 계처럼 병력도 서로 엮으면 강해지오." },
+    fortify = { "성을 지키는 것도 좋지만 기습할 거점부터 확보하시오.", "때론 과감한 진격이 최선의 수비라오." },
+    search  = { "봉추의 눈에 드는 인재가 어디 숨어 있을지 찾아보겠소.", "와룡과 견줄 만한 인재도 분명 있을 것이오." },
+    battle  = { "남들이 상상 못 할 기책으로 단번에 승부를 가르지요!", "호기롭게 나아갈 때 천하가 열리오!" },
+    idle    = { "겉모습이 못나도 마음속엔 천하의 그림이 담겨 있소.", "술 한 병이면 밤새 병법을 논할 수 있지." },
+  },
+  fazheng = {
+    farm    = { "실리를 먼저 챙기고 낭비를 과감히 잘라 내십시오.", "촉의 풍요로운 들판을 제대로 활용할 때입니다." },
+    trade   = { "은혜는 분명히 갚고, 원한도 잊지 않는 공정한 장터를 여십시오.", "재정이 강해야 큰 결정도 흔들리지 않습니다." },
+    recruit = { "싸울 의지가 있는 자들을 중심으로 정예를 편성하십시오.", "기회 왔을 때 망설이지 않을 군사가 필요합니다." },
+    fortify = { "중요한 길목만 틀어막아도 적의 발을 묶을 수 있습니다.", "전선과 후방을 냉정히 구분해 방비하십시오." },
+    search  = { "야망과 능력을 함께 갖춘 인재를 적재적소에 쓰십시오.", "사람을 쓰는 데는 과감함이 필요합니다." },
+    battle  = { "적의 오만함이 보입니다! 지금 정군산을 치십시오!", "망설이면 기회는 두 번 오지 않습니다!" },
+    idle    = { "제갈량과 뜻이 달라도 주공을 위하는 마음은 같소.", "냉정한 조언이 때론 달콤한 말보다 귀한 법." },
+  },
+  lusu = {
+    farm    = { "넉넉한 곡식을 나누어 주어야 주변 세력도 신뢰를 보냅니다.", "백성의 살림이 펴야 나라의 근간이 튼튼해집니다." },
+    trade   = { "강동의 배로 천하의 물산을 이어 주면 큰 복이 옵니다.", "교역은 전쟁보다 훨씬 많은 사람을 살립니다." },
+    recruit = { "동맹과 신의를 먼저 다진 뒤 군세를 키워 나가십시오.", "무리한 징병은 민심을 해칠 뿐입니다." },
+    fortify = { "적에게도 우리에게도 틈이 없도록 단단히 대비해 두겠습니다.", "평화를 지키기 위해서라도 방비는 필요합니다." },
+    search  = { "큰 그릇을 지닌 현자가 있다면 내 집의 곡식이라도 나누어 모시겠소.", "친구를 아끼는 마음이 곧 인재를 부릅니다." },
+    battle  = { "대국을 잃지 말고 동맹과의 균형을 지켜야 합니다.", "차분히 힘을 모아 때를 기다리십시오." },
+    idle    = { "주유와 공명 사이에서 다리를 놓는 일이 쉽진 않군요.", "서로 손잡는 것이 강동의 살길이라 믿습니다." },
+  },
+  lvmeng = {
+    farm    = { "학문을 닦아 보니 농정과 수리의 이치가 한눈에 보이는군요.", "꾸준히 배우고 준비하는 자가 강해집니다." },
+    trade   = { "장강 상인들의 정보를 모으면 군량과 첩보를 함께 얻습니다.", "기강이 선 상업이 나라를 부강하게 만듭니다." },
+    recruit = { "정예 수군과 육군을 함께 훈련시켜 만전을 기하겠습니다.", "괄목상대할 군대를 만들어 보이겠습니다." },
+    fortify = { "봉수대와 강변 초소를 새로 정비해 감시망을 촘촘히 했습니다.", "적의 허점을 노릴 수 있는 방비를 갖추었습니다." },
+    search  = { "젊고 배움에 열심인 인재를 크게 발탁해 주십시오.", "육손 같은 인재가 강동의 미래입니다." },
+    battle  = { "보이지 않게 다가가 단 한 번에 요충지를 접수하겠습니다!", "철저한 준비 앞에서는 운도 따르는 법입니다." },
+    idle    = { "칼을 쥔 장수도 책을 놓아서는 안 됩니다.", "어제의 나와는 다른 사람이 되려 노력합니다." },
+  },
+  diaochan = {
+    farm    = { "백성들의 근심이 덜어지면 성 안의 공기도 부드러워집니다.", "풍요로운 계절이 오기를 조용히 기도하겠습니다." },
+    trade   = { "고운 비단과 향료가 오가는 장터는 사람의 마음을 열지요.", "재물보다 귀한 것은 오가는 정보랍니다." },
+    recruit = { "장수들의 마음을 다독여 주는 것도 보이지 않는 힘이에요.", "지친 병사들에게 따뜻한 말 한마디를 전하겠습니다." },
+    fortify = { "아름다운 정원 뒤에도 조용히 성문을 살피는 눈이 있어야지요.", "방심은 언제나 평화로운 순간에 찾아옵니다." },
+    search  = { "마음속 깊은 뜻을 품은 선비라면 제가 알아보겠습니다.", "숨겨진 이야기에 귀를 기울여 보십시오." },
+    battle  = { "칼과 창이 닿기 전에 마음부터 흔들면 승부는 이미 정해집니다.", "달빛처럼 은밀히 돕겠습니다." },
+    idle    = { "난세에 태어난 이 한 몸, 그래도 누군가의 뜻을 지킬 수 있다면.", "밤바람이 오늘은 유난히 서늘하군요." },
+  },
+  dongzhuo = {
+    farm    = { "백성의 곡식이든 귀족의 창고든 모두 내 곳간으로 모아라!", "군량이 부족하면 주변 고을에서 거두어 오면 그만이다!" },
+    trade   = { "오수전을 녹여 새 돈을 찍고 보물을 가득 채워라!", "금과 비단이 넘치는 자가 곧 천하의 주인이다!" },
+    recruit = { "서량의 거친 전사들을 불러 모아라! 겁쟁이는 필요 없다!", "내 위세 앞에 떨지 않는 자가 누가 있느냐!" },
+    fortify = { "미오성을 철옹성으로 쌓아 수십 년 치 식량을 넣어 두라!", "감히 나를 넘보는 놈들은 모두 베어 버리겠다!" },
+    search  = { "힘세고 거침없는 사내라면 얼마든지 써 주마!", "내게 복종하는 자만 곁에 두겠다." },
+    battle  = { "짓밟아라! 반역하는 제후들을 한 명도 남기지 마라!", "힘이 곧 정의요 하늘의 뜻이다!" },
+    idle    = { "크하하, 천자를 쥔 이 몸이 두려워할 것이 무엇이냐!", "배신하는 놈은 내 손으로 직접 처단할 것이다." },
+  },
+  yuanshao = {
+    farm    = { "하북의 너른 들판에서 나오는 곡식이야말로 사세삼공의 근본이다!", "풍요로운 군량으로 대군의 위엄을 세우라." },
+    trade   = { "명문에 걸맞게 교역과 예법을 함께 장려하라.", "천하의 선비들이 기꺼이 업성으로 모여들 것이다." },
+    recruit = { "사세삼공의 깃발 아래 십만 대군을 모아라!", "규모와 기세가 곧 승리의 징표다." },
+    fortify = { "업성의 높은 성벽은 누구도 쉽게 넘지 못한다.", "장군들과 의논해 신중히 방비를 결정하겠소." },
+    search  = { "덕망과 명성을 겸비한 명사의 자제를 등용하라.", "예의를 갖추면 천하의 인재가 올 것이다." },
+    battle  = { "하북의 대군이 강을 건넌다! 위엄을 보여 주어라!", "모두의 의견을 들은 뒤 출진하겠다." },
+    idle    = { "조조 따위가 감히 나 원본초에게 맞서려 들다니!", "명문의 격식은 어떤 순간에도 흔들려선 안 된다." },
+  },
+
 }
 
 -- v0.9.1 Trait-driven random monologues (6 axes)

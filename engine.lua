@@ -884,7 +884,12 @@ function M.check_scenes(s)
       local cond = sc.cond or {}
       local min_y = cond.min_year or sc.year or 184
       local max_y = cond.max_year or 280
-      if s.year >= min_y and s.year <= max_y then
+      local city_ok = true
+      if cond.city_owner and s.cities[cond.city_owner] then
+        -- Allow scene if the city has an active owner
+        city_ok = (s.cities[cond.city_owner].fid ~= nil)
+      end
+      if city_ok and s.year >= min_y and s.year <= max_y then
         s.fired_scenes[sc.id] = true
         s.pending_dialogue = {
           id = sc.id,
