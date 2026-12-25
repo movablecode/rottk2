@@ -2113,4 +2113,27 @@ function M.pick_line(officer_id, context, rng_fn, traits, opts)
   return pool[idx]
 end
 
+-- Extension packs: batch text corpora written by separate dev lanes.
+-- Each lane owns its own file (data/dialogues_extN.lua) so lanes never edit
+-- dialogues.lua concurrently. Shape: { SCENES = { ... }, CHAR_LINES = { oid = { {mood=,text=}, ... } } }
+for _, name in ipairs({ "data.dialogues_ext1", "data.dialogues_ext2", "data.dialogues_ext3", "data.dialogues_ext4" }) do
+  local ok, ext = pcall(require, name)
+  if ok and type(ext) == "table" then
+    if ext.SCENES then
+      for _, s in ipairs(ext.SCENES) do M.SCENES[#M.SCENES + 1] = s end
+    end
+    if ext.CHAR_LINES then
+      for oid, ctxs in pairs(ext.CHAR_LINES) do
+        M.CHAR_LINES[oid] = M.CHAR_LINES[oid] or {}
+        for ctx, lines in pairs(ctxs) do
+          M.CHAR_LINES[oid][ctx] = M.CHAR_LINES[oid][ctx] or {}
+          for _, l in ipairs(lines) do
+            M.CHAR_LINES[oid][ctx][#M.CHAR_LINES[oid][ctx] + 1] = l
+          end
+        end
+      end
+    end
+  end
+end
+
 return M
