@@ -57,6 +57,7 @@ Install directly from the signed `pyro` plugin index:
 
 ## Development Notes
 
+- **Version**: `v0.8.3` — All Hangul UI strings (city header, inspect modal, messages, quit prompt, strategic map header/footer) render on the terminal cell layer with a strict `has_hangul()` guard blocking `px.text` tofu.
 - **Plugin ID**: `rottk2` (display title: `V ROTTK`)
 - **Runtime**: Pure LuaJIT 5.1 (`engine.lua`, `init.lua`, `data/*.lua`)
 - **Unit tests**:

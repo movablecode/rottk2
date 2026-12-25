@@ -245,9 +245,45 @@ local function convex_hull(pts)
   return out
 end
 
+-- tofu guard: never send Hangul (U+AC00..U+D7A3, U+1100..U+11FF) to px.text
+-- because Pyro's built-in pixel font renders Hangul as □ (tofu).
+-- All Hangul UI strings MUST be rendered on the terminal cell layer.
+local function has_hangul(s)
+  if type(s) ~= "string" then return false end
+  local i, len = 1, #s
+  while i <= len do
+    local b = s:byte(i)
+    if b < 0x80 then
+      i = i + 1
+    elseif b < 0xE0 then
+      i = i + 2
+    elseif b < 0xF0 and i + 2 <= len then
+      local b2, b3 = s:byte(i + 1), s:byte(i + 2)
+      local cp = (b - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)
+      if (cp >= 0xAC00 and cp <= 0xD7A3) or (cp >= 0x1100 and cp <= 0x11FF) then
+        return true
+      end
+      i = i + 3
+    elseif b < 0xF0 then
+      i = len + 1
+    else
+      i = i + 4
+    end
+  end
+  return false
+end
+M.has_hangul = has_hangul
+
+local function px_text_ascii(px, x, y, s, size, color)
+  if not px or type(px.text) ~= "function" then return false end
+  if has_hangul(s) then return false end
+  return pcall(px.text, x, y, s, size, color)
+end
+
 -- pixel-layer strategic map (M-PIXEL-A): KOEI-style colored territories,
 -- rich terrain landmass, detailed rivers, mountain ranges, castle cities,
--- capital pennants, roads, and header/footer bands.
+-- capital pennants, and roads. Header/footer/city Hangul labels render on
+-- the terminal cell layer so there is zero tofu (v0.8.3).
 local function draw_map_px()
   if not G.tab then return false end
   local okpx, px = pcall(pyro.term.px, G.tab)
@@ -256,6 +292,7 @@ local function draw_map_px()
   local ok = pcall(function()
     px.clear()
     local pw, ph = px.size()
+    G.last_pw, G.last_ph = pw, ph
     local CW, CH, hh, fh, fx, fy_top, fw, fh_map, pad_x, pad_y =
       map_frame_geom(pw, ph, G.cols, G.rows)
     local function sx(x_norm) return fx + fw * x_norm end
@@ -267,8 +304,7 @@ local function draw_map_px()
       return fy_top + pad_y + (c.y / 800.0) * (fh_map - pad_y * 2)
     end
 
-    -- 1. Base rich slate/earth canvas + left/right vignette dark bands
-    px.fill_rect(0, 0, pw, ph, "#142028")
+    -- 1. Map frame border & vignette side bands (leave header/footer cells clear!)
     pcall(px.fill_round_rect, 0, fy_top, fx + fw * 0.06, fh_map, 0, "#0e0f13aa")
     pcall(px.fill_round_rect, fx + fw * 0.94, fy_top, pw - (fx + fw * 0.94), fh_map, 0, "#0e0f13aa")
 
@@ -405,7 +441,7 @@ local function draw_map_px()
     pcall(px.round_rect, fx, fy_top, fw, fh_map, 10, "#b89c58cc", 2)
 
     -- 8. Cities: larger faction disc + castle-keep round_rect + capital pennant flag
-    local px_text_ok = (type(px.text) == "function")
+    -- Note: Hangul city labels are drawn on the cell layer in draw_map() (zero tofu).
     for _, cid in ipairs(map_all_ids()) do
       local c = s.cities[cid]
       local d = CD[cid]
@@ -435,48 +471,13 @@ local function draw_map_px()
         if cid == G.map_cur then
           pcall(px.round_rect, x - r - 7, y - r - 7, (r + 7) * 2, (r + 7) * 2, r + 7, "#ffffff", 2.5)
         end
-        if px_text_ok then
-          local lcol = (cid == G.map_cur) and "#ffe27a" or (c.fid and "#f4f4f8" or "#b0b6c4")
-          local lsz = (cid == G.map_cur) and 16 or 14
-          local lx = x - (dwidth(d.name) * lsz * 0.28)
-          pcall(px.text, lx, y + r + 3, d.name, lsz, lcol)
-        end
       end
     end
 
-    -- 9. Top pixel header bar
-    px.fill_rect(0, 0, pw, hh, "#1c1e26")
+    -- 9. Thin gold divider lines framing header & footer (text is on cell layer)
     px.fill_rect(0, hh, pw, 2, "#b89c58cc")
-    if px_text_ok then
-      local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
-      local f = s.factions[s.player_fid]
-      local hdr = string.format(
-        "전략 지도  |  V ROTTK %s세력  |  %d년 %s  |  금 %d  |  도시 %d  |  종료: Q",
-        f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
-      )
-      pcall(px.text, CW * 1.2, hh * 0.22, hdr, 16, "#f4d36a")
-    end
-
-    -- 10. Bottom pixel info bar
     local fy = ph - fh
-    px.fill_rect(0, fy, pw, fh, "#1c1e26")
     px.fill_rect(0, fy, pw, 2, "#b89c58cc")
-    if px_text_ok then
-      local cid = G.map_cur
-      local c = cid and s.cities[cid]
-      if c then
-        local own = c.fid and s.factions[c.fid].name or "무주"
-        local line1 = string.format(
-          "%s (%s)   병력 %d   농림 %d   상업 %d   성벽 %d",
-          CD[cid].name, own, c.troops, c.farm, c.trade, c.defi
-        )
-        local adjn = {}
-        for _, n in ipairs(CD[cid].adj) do adjn[#adjn + 1] = CD[n].name end
-        local line2 = "인접: " .. table.concat(adjn, ", ") .. "    [←↑↓→ 이동  Enter 선택  a 공격  m/Esc 닫기]"
-        pcall(px.text, CW * 1.2, fy + 6, line1, 16, c.fid and fchex(c.fid) or "#c8ccd8")
-        pcall(px.text, CW * 1.2, fy + 27, line2, 13, "#a8aebc")
-      end
-    end
   end)
   return ok
 end
@@ -609,117 +610,105 @@ local function officer_age_str(d, year)
   return age .. "세"
 end
 
--- pixel-layer officer inspection card (M-INSPECT)
+-- shared inspect modal geometry (used by both draw_inspect and draw_inspect_px)
+local function inspect_geom(pw, ph, cols, rows)
+  local CW, CH = pw / cols, ph / rows
+  local pad_x = math.max(24, math.floor(pw * 0.06))
+  local pad_y = math.max(24, math.floor(ph * 0.08))
+  local bx, by = pad_x, pad_y
+  local bw, bh = pw - pad_x * 2, ph - pad_y * 2
+  local hh = math.max(36, math.floor(CH * 2.0))
+  local inner_y = by + hh + 18
+  local inner_h = bh - hh - 62
+  local use_lg = (inner_h >= 432 and (bw * 0.42) >= 288)
+  local port_w = use_lg and 288 or 144
+  local port_h = use_lg and 432 or 216
+  local port_x = bx + 24
+  local port_y = inner_y + math.floor((inner_h - port_h) * 0.5)
+  local fy = by + bh - 32
+  local rx = port_x + port_w + 26
+  local rw = math.max(140, (bx + bw - 22) - rx)
+  local header_row = math.max(1, math.floor(by / CH) + 1)
+  local header_col = math.max(1, math.floor((bx + 20) / CW) + 1)
+  local info_col = math.max(1, math.floor(rx / CW) + 1)
+  local info_row = math.max(header_row + 3, math.floor(inner_y / CH) + 1)
+  local footer_row = math.min(rows, math.max(info_row + 12, math.floor(fy / CH) + 1))
+  local bar_row0 = info_row + 5
+  local row_step = (footer_row - bar_row0 >= 11) and 2 or 1
+  local label_w_px = math.ceil(5.5 * CW)
+  local val_w_px = math.ceil(5 * CW)
+  local bar_x = (info_col - 1) * CW + label_w_px
+  local bar_w = math.max(80, (bx + bw - 24) - bar_x - val_w_px)
+  local val_col = math.max(info_col + 8, math.floor((bar_x + bar_w + CW * 0.6) / CW) + 1)
+  return {
+    CW = CW, CH = CH, bx = bx, by = by, bw = bw, bh = bh, hh = hh,
+    use_lg = use_lg, port_x = port_x, port_y = port_y, port_w = port_w, port_h = port_h,
+    fy = fy, rx = rx, rw = rw,
+    header_row = header_row, header_col = header_col,
+    info_col = info_col, info_row = info_row, footer_row = footer_row,
+    bar_row0 = bar_row0, row_step = row_step,
+    bar_x = bar_x, bar_w = bar_w, val_col = val_col,
+  }
+end
+
+-- pixel-layer officer inspection card (M-INSPECT / v0.8.3)
+-- Graphics ONLY on px layer (border, dividers, 1:1 portrait, stat bars);
+-- all Hangul text is drawn on the cell layer in draw_inspect() so zero tofu.
 local function draw_inspect_px()
   if not G.tab or not G.s or not G.inspect_oid then return false end
   local o = find_officer(G.s, G.inspect_oid)
   if not o then return false end
   local okpx, px = pcall(pyro.term.px, G.tab)
   if not okpx or not px then return false end
-  local s, d = G.s, o.def or {}
+  local d = o.def or {}
   local ok = pcall(function()
     px.clear()
     local pw, ph = px.size()
-    local CW, CH = pw / G.cols, ph / G.rows
-    -- Dark modal backdrop
-    px.fill_rect(0, 0, pw, ph, "#0e1016ee")
-    -- Centered inspection frame
-    local pad_x = math.max(24, math.floor(pw * 0.06))
-    local pad_y = math.max(24, math.floor(ph * 0.08))
-    local bx, by = pad_x, pad_y
-    local bw, bh = pw - pad_x * 2, ph - pad_y * 2
-    pcall(px.fill_round_rect, bx, by, bw, bh, 12, "#191c24")
-    pcall(px.round_rect, bx, by, bw, bh, 12, "#b89c58cc", 2)
-
-    -- Header stripe
-    local hh = math.max(36, math.floor(CH * 2.0))
-    px.fill_rect(bx + 2, by + 2, bw - 4, hh, "#202430")
-    px.fill_rect(bx + 2, by + hh, bw - 4, 2, "#b89c58aa")
-    local has_text = (type(px.text) == "function")
+    G.last_pw, G.last_ph = pw, ph
+    local g = inspect_geom(pw, ph, G.cols, G.rows)
     local fcol = o.fid and fchex(o.fid) or "#c8ccd8"
-    if has_text then
-      local zi_str = (d.zi and d.zi ~= "") and ("  (자 " .. d.zi .. ")") or ""
-      pcall(px.text, bx + 20, by + 8, (d.name or o.id) .. zi_str .. "   —   장수 상세", 20, "#f4d36a")
-    end
+
+    -- Outer gold modal frame (no opaque fill over cell text!)
+    pcall(px.round_rect, g.bx, g.by, g.bw, g.bh, 12, "#b89c58cc", 2)
+    -- Header divider stripe
+    px.fill_rect(g.bx + 2, g.by + g.hh, g.bw - 4, 2, "#b89c58aa")
 
     -- Large 1:1 portrait on left (288x432 lg when it fits, else 144x216 centered)
-    local inner_y = by + hh + 18
-    local inner_h = bh - hh - 62
-    local use_lg = (inner_h >= 432 and (bw * 0.42) >= 288)
-    local port_w = use_lg and 288 or 144
-    local port_h = use_lg and 432 or 216
-    local port_x = bx + 24
-    local port_y = inner_y + math.floor((inner_h - port_h) * 0.5)
-    px.fill_rect(port_x + 4, port_y + 4, port_w, port_h, "#00000088")
-    px.fill_rect(port_x - 2, port_y - 2, port_w + 4, port_h + 4, "#b89c58cc")
-    px.fill_rect(port_x, port_y, port_w, port_h, "#1a1e28")
-    if not draw_portrait_card(px, o.id, port_x, port_y, port_w, port_h, 1.0, use_lg) then
-      pcall(px.fill_round_rect, port_x, port_y, port_w, port_h, 8, "#262b38")
-      pcall(px.round_rect, port_x, port_y, port_w, port_h, 8, fcol, 2)
-      if has_text then
-        pcall(px.text, port_x + 20, port_y + port_h * 0.45, d.name or o.id, 22, fcol)
-      end
+    px.fill_rect(g.port_x + 4, g.port_y + 4, g.port_w, g.port_h, "#00000088")
+    px.fill_rect(g.port_x - 2, g.port_y - 2, g.port_w + 4, g.port_h + 4, "#b89c58cc")
+    px.fill_rect(g.port_x, g.port_y, g.port_w, g.port_h, "#1a1e28")
+    if not draw_portrait_card(px, o.id, g.port_x, g.port_y, g.port_w, g.port_h, 1.0, g.use_lg) then
+      pcall(px.fill_round_rect, g.port_x, g.port_y, g.port_w, g.port_h, 8, "#262b38")
+      pcall(px.round_rect, g.port_x, g.port_y, g.port_w, g.port_h, 8, fcol, 2)
     end
 
-    -- Footer reserved first so stat bars never overlap it at small heights
-    local fy = by + bh - 32
-
-    -- Right side info & stat bars
-    local rx = port_x + port_w + 26
-    local rw = math.max(140, (bx + bw - 22) - rx)
-    local ry = inner_y + 2
-    local fname = (o.fid and s.factions[o.fid] and s.factions[o.fid].name) or "무소속"
-    local cname = (o.city and data().cities[o.city] and data().cities[o.city].name) or "미상"
-    local age_str = officer_age_str(d, s.year)
-    local wound_str = (o.wound and o.wound > 0) and ("부상" .. o.wound) or "건강"
-    local xp_val = o.xp or 0
-    local status_str = (o.status == "alive") and "활동" or tostring(o.status or "미상")
-
-    if has_text then
-      pcall(px.text, rx, ry, string.format("%s세력 · %s · %s", fname, cname, status_str), 15, fcol)
-      pcall(px.text, rx, ry + 24, string.format("나이 %s · 충성 %d · 공적 %d · %s", age_str, o.loyal or 0, xp_val, wound_str), 14, "#e6e8f0")
-      pcall(px.text, rx, ry + 48, officer_profile(o, s), 13, "#b8bfd0")
-    end
-
-    -- Stat bars (통솔 / 무력 / 지력 / 정치 / 매력) fitted strictly above footer
+    -- Stat bars aligned vertically to the cell rows drawn by draw_inspect()
     local stats = {
-      { label = "통솔", val = d.ldr or 0, col = "#5aa0dc" },
-      { label = "무력", val = d.war or 0, col = "#f06e6e" },
-      { label = "지력", val = d.int or 0, col = "#6ef0c8" },
-      { label = "정치", val = d.pol or 0, col = "#e5c07b" },
-      { label = "매력", val = d.chr or 0, col = "#d2a8ff" },
+      { val = d.ldr or 0, col = "#5aa0dc" },
+      { val = d.war or 0, col = "#f06e6e" },
+      { val = d.int or 0, col = "#6ef0c8" },
+      { val = d.pol or 0, col = "#e5c07b" },
+      { val = d.chr or 0, col = "#d2a8ff" },
     }
-    local bar_y = ry + 78
-    local avail_h = math.max(100, (fy - 12) - bar_y)
-    local bar_step = math.min(34, math.floor(avail_h / 5))
-    local bar_h = math.max(12, math.min(18, bar_step - 8))
-    local bar_x = rx + 54
-    local bar_w = math.max(80, rw - 104)
+    local bar_h = math.max(10, math.min(18, math.floor(g.CH * 0.65)))
     for i = 1, #stats do
       local st = stats[i]
-      local yy = bar_y + (i - 1) * bar_step
-      if has_text then
-        pcall(px.text, rx, yy, st.label, 14, "#d8dce6")
-      end
-      pcall(px.fill_round_rect, bar_x, yy + 2, bar_w, bar_h, 4, "#252936")
-      local fill_w = math.max(4, math.floor(bar_w * math.min(100, math.max(0, st.val)) / 100))
-      pcall(px.fill_round_rect, bar_x, yy + 2, fill_w, bar_h, 4, st.col)
-      if has_text then
-        pcall(px.text, bar_x + bar_w + 10, yy, string.format("%3d", st.val), 14, "#f0f4fc")
-      end
+      local row = g.bar_row0 + (i - 1) * g.row_step
+      local yy = math.floor((row - 1) * g.CH + (g.CH - bar_h) * 0.5)
+      pcall(px.fill_round_rect, g.bar_x, yy, g.bar_w, bar_h, 4, "#252936")
+      local fill_w = math.max(4, math.floor(g.bar_w * math.min(100, math.max(0, st.val)) / 100))
+      pcall(px.fill_round_rect, g.bar_x, yy, fill_w, bar_h, 4, st.col)
     end
 
-    -- Footer controls
-    px.fill_rect(bx + 2, fy - 6, bw - 4, 1, "#6b5d3f88")
-    if has_text then
-      pcall(px.text, bx + 20, fy + 2, "[↑↓ / j k] 이전·다음 장수     [ESC / Enter / 클릭] 닫기     [Q] 종료", 14, "#a8aebc")
-    end
+    -- Footer divider line
+    px.fill_rect(g.bx + 2, g.fy - 6, g.bw - 4, 1, "#6b5d3f88")
   end)
   return ok
 end
 M.px_inspect = draw_inspect_px
 
--- pixel header band + portrait card + event dim band for domestic / city screen
+-- pixel header divider + 1:1 portrait card for domestic / city screen (v0.8.3)
+-- Header/message/quit-confirm Hangul text stays exclusively on the cell layer.
 local function draw_city_px()
   if not G.tab or not G.s then return false end
   local okpx, px = pcall(pyro.term.px, G.tab)
@@ -728,33 +717,13 @@ local function draw_city_px()
   local ok = pcall(function()
     px.clear()
     local pw, ph = px.size()
+    G.last_pw, G.last_ph = pw, ph
     local CW, CH = pw / G.cols, ph / G.rows
-    -- Subtle dark tint over screen (semi-transparent so cell text stays crisp)
-    px.fill_rect(0, 0, pw, ph, "#191b2222")
-    -- Header band strictly covers rows 1..2 so row 3+ play area is never clipped (M-FIXBAR)
+    -- Gold divider line strictly under row 2 (rows 1..2 cell header stays fully readable!)
     local hh = math.floor(CH * 2.0)
-    px.fill_rect(0, 0, pw, hh, "#1c1e26")
     px.fill_rect(0, hh, pw, 2, "#6b5d3faa")
-    if type(px.text) == "function" then
-      local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
-      local f = s.factions[s.player_fid]
-      local top = string.format(
-        "V ROTTK %s세력  |  %d년 %s  |  금 %d  |  도시 %d  |  장수 %d명  |  종료: Q",
-        f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid), #s.officers
-      )
-      pcall(px.text, CW * 1.0, math.max(2, CH * 0.14), top, 16, "#f4d36a")
-      local cid = G.sel_list and G.sel_list[G.sel]
-      if cid and s.cities[cid] then
-        local c = s.cities[cid]
-        local sub = string.format(
-          "선택 도시: %s   병력 %d   농림 %d   상업 %d   축성 %d   충성 %d",
-          data().cities[cid].name, c.troops, c.farm, c.trade, c.defi, c.morale
-        )
-        pcall(px.text, CW * 1.0, math.max(18, CH * 1.06), sub, 14, "#e6e8f0")
-      end
-    end
 
-    -- Lead officer portrait card in upper-right panel area (px.image)
+    -- Lead officer portrait card in upper-right panel area (exact 1:1 px.image)
     local cid = G.sel_list and G.sel_list[G.sel]
     if cid and s.cities[cid] then
       local offs = engine.officers_of(s, cid)
@@ -765,7 +734,6 @@ local function draw_city_px()
           return sa > sb
         end)
         local lead = offs[1]
-        -- Try lead first; fall back to faction ruler or any stationed officer with a card
         local card_oid = nil
         if lead and load_portrait(px, lead.id) then
           card_oid = lead.id
@@ -785,7 +753,6 @@ local function draw_city_px()
           local card_w, card_h = 144, 216
           local card_x = math.max(0, pw - card_w - math.floor(CW * 1.5))
           local card_y = math.floor(hh + 14)
-          -- frame + drop shadow behind card
           px.fill_rect(card_x + 4, card_y + 4, card_w, card_h, "#00000066")
           px.fill_rect(card_x - 2, card_y - 2, card_w + 4, card_h + 4, "#b89c58cc")
           px.fill_rect(card_x, card_y, card_w, card_h, "#1a1e28")
@@ -794,16 +761,10 @@ local function draw_city_px()
       end
     end
 
-    -- Event / message / quit confirm dim band
+    -- Subtle gold accent line for message / quit confirm (text renders cleanly on cell layer)
     if (G.mode == "msg" and G.msg ~= "") or G.mode == "quit_confirm" then
-      local msg_txt = (G.mode == "quit_confirm") and "종료하시겠습니까? (Y/N)" or clip(G.msg, 80)
       local my = math.floor(ph * 0.78)
-      local mh = math.floor(CH * 2.2)
-      px.fill_rect(0, my, pw, mh, "#0b0d12dd")
       px.fill_rect(0, my, pw, 2, "#e5c07bcc")
-      if type(px.text) == "function" then
-        pcall(px.text, CW * 2.0, my + 8, msg_txt, 15, "#f4d36a")
-      end
     end
   end)
   return ok
@@ -832,17 +793,33 @@ end
 
 local function draw_map()
   local s, CD = G.s, data().cities
-  if not G.map_cur or not CD[G.map_cur] then G.map_cur = cur_cid() or map_all_ids()[1] end
-  -- Full-pixel mode: keep cell layer clean (single top status line only)
-  -- so no stale cell glyphs bleed behind the pixel terrain and px.text labels.
+  if not G.map_cur or not CD[G.map_cur] then G.map_cur = (G.sel_list and G.sel_list[G.sel]) or map_all_ids()[1] end
+  -- Full-pixel map mode: render ALL Hangul header/footer/city labels on the
+  -- terminal cell layer so zero tofu appears (pyro px.text lacks Hangul font).
   if G.px_on then
+    local season = engine.SEASONS[math.floor((s.month - 1) / 3) + 1]
+    local f = s.factions[s.player_fid]
+    local hdr = string.format(
+      "전략 지도  |  V ROTTK %s세력  |  %d년 %s  |  금 %d  |  도시 %d  |  종료: Q",
+      f.name, s.year, season, f.gold, #engine.cities_of(s, s.player_fid)
+    )
+    put(1, 2, BOLD .. GOLD .. hdr .. RESET)
+    -- Bottom 2 rows: selected city stats & adjacent cities
     local cid = G.map_cur
-    local cname = (cid and CD[cid]) and CD[cid].name or ""
-    put(1, 1, BOLD .. GOLD .. "전략 지도" .. RESET
-        .. "  " .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1])
-        .. "  " .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET
-        .. "  " .. WHITE .. "금" .. s.factions[s.player_fid].gold .. RESET
-        .. (cname ~= "" and ("  " .. cname) or ""))
+    local c = cid and s.cities[cid]
+    if c then
+      local own = c.fid and s.factions[c.fid].name or "무주"
+      local colr = c.fid and fc(c.fid) or DIM
+      local line1 = clip(string.format(
+        "%s (%s) 병%d 농%d 상%d 성%d",
+        CD[cid].name, own, c.troops, c.farm, c.trade, c.defi
+      ), G.cols - 3)
+      local adjn = {}
+      for _, n in ipairs(CD[cid].adj) do adjn[#adjn + 1] = CD[n].name end
+      local line2 = clip("인접: " .. table.concat(adjn, ",") .. " [←↑↓→ Enter a m/Esc]", G.cols - 3)
+      put(G.rows - 1, 2, BOLD .. colr .. line1 .. RESET)
+      put(G.rows, 2, DIM .. line2 .. RESET)
+    end
     return
   end
   -- Fallback cell-only map when pixel layer is unavailable
@@ -914,9 +891,9 @@ end
 
 local function draw_inspect()
   local s = G.s
-  draw_common_head()
   local o = find_officer(s, G.inspect_oid)
   if not o then
+    draw_common_head()
     put(5, 4, WARN .. "장수 정보를 찾을 수 없습니다. (ESC 닫기)" .. RESET)
     return
   end
@@ -927,6 +904,36 @@ local function draw_inspect()
   local zi_str = (d.zi and d.zi ~= "") and (" (자 " .. d.zi .. ")") or ""
   local age_str = officer_age_str(d, s.year)
   local wound_str = (o.wound and o.wound > 0) and ("부상 " .. o.wound .. "턴") or "건강"
+  local status_str = (o.status == "alive") and "활동" or tostring(o.status or "미상")
+
+  if G.px_on then
+    local pw = G.last_pw or (G.cols * 9)
+    local ph = G.last_ph or (G.rows * 20)
+    local g = inspect_geom(pw, ph, G.cols, G.rows)
+    local max_hdr = math.max(10, G.cols - g.header_col - 1)
+    local max_info = math.max(10, G.cols - g.info_col - 1)
+    put(g.header_row, g.header_col, BOLD .. GOLD .. clip((d.name or o.id) .. zi_str .. " — 장수 상세", max_hdr) .. RESET)
+    put(g.info_row, g.info_col, fcol .. clip(string.format("%s세력 · %s · %s", fname, cname, status_str), max_info) .. RESET)
+    put(g.info_row + 1, g.info_col, WHITE .. clip(string.format("나이 %s · 충성 %d · 공적 %d · %s", age_str, o.loyal or 0, o.xp or 0, wound_str), max_info) .. RESET)
+    put(g.info_row + 2, g.info_col, DIM .. clip(officer_profile(o, s), max_info) .. RESET)
+    local stats = {
+      { label = "통솔", val = d.ldr or 0 },
+      { label = "무력", val = d.war or 0 },
+      { label = "지력", val = d.int or 0 },
+      { label = "정치", val = d.pol or 0 },
+      { label = "매력", val = d.chr or 0 },
+    }
+    for i = 1, #stats do
+      local st = stats[i]
+      local row = g.bar_row0 + (i - 1) * g.row_step
+      put(row, g.info_col, WHITE .. st.label .. RESET)
+      put(row, g.val_col, BOLD .. WHITE .. string.format("%3d", st.val) .. RESET)
+    end
+    put(g.footer_row, g.header_col, DIM .. clip("[↑↓/jk] 이전·다음  [ESC/Enter/클릭] 닫기  [Q] 종료", max_hdr) .. RESET)
+    return
+  end
+
+  draw_common_head()
   put(4, 4, BOLD .. GOLD .. "장수 상세 — " .. (d.name or o.id) .. zi_str .. RESET)
   put(6, 4, fcol .. "소속: " .. fname .. "세력" .. RESET .. "   거처: " .. cname .. "   상태: " .. tostring(o.status or "alive"))
   put(7, 4, WHITE .. string.format("나이: %s   충성도: %d   공적: %d   컨디션: %s", age_str, o.loyal or 0, o.xp or 0, wound_str) .. RESET)
@@ -1068,9 +1075,10 @@ local function flush()
   local out = { "\27[H\27[2J" }
   for y = 1, G.rows do
     local r = render_row(y)
-    out[#out+1] = (r or "") .. "\27[K" .. (y < G.rows and "\r\n" or "")
+    if r then
+      out[#out + 1] = "\27[" .. y .. ";1H" .. r .. "\27[K"
+    end
   end
-  table.insert(out, "\27[K")
   for y = 1, G.rows do LINES[y] = nil end
   pcall(pyro.term.write, G.tab, table.concat(out))
 end
@@ -1411,7 +1419,13 @@ function M.open()
     on_close = function(id) G.tab = nil end,
   }
   G.px_on = false
-  pcall(function() G.px_on = pyro.term.px(G.tab).size() ~= nil end)
+  pcall(function()
+    local pw, ph = pyro.term.px(G.tab).size()
+    if pw and ph then
+      G.px_on = true
+      G.last_pw, G.last_ph = pw, ph
+    end
+  end)
   -- seed initial frame
   draw_start()
   flush()

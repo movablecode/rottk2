@@ -1,6 +1,6 @@
 {
   name: "rottk2"
-  version: "0.8.2"
+  version: "0.8.3"
   description: "V ROTTK — vector-graphics Three Kingdoms grand strategy for pyro"
   author: "billycrew"
   min_pyro: "0.7.2"
