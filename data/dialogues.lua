@@ -117,10 +117,13 @@ M.SCENES = {
     lines = {
       { who = "liubei",     mood = "weak",  text = "공명의 재주는 조비보다 열 배나 뛰어나다. 후사를 맡기겠소." },
       { who = "zhugeliang", mood = "tears", text = "신이 어찌 감히 충성을 다하지 않겠습니까! 목숨을 바치겠습니다." },
+      { who = "liubei",     mood = "calm",  text = "유선이 도울 만하지 못하면, 그대가 직접 나라를 맡아도 좋소." },
+      { who = "zhugeliang", mood = "solemn", text = "그 말씀만은 거두어 주십시오. 신은 죽는 날까지 충절만 지키겠습니다." },
     },
     choices = {
       { text = "유지를 받들어 내정을 다진다", effect = { loyal = 15, legitimacy = 6 } },
       { text = "복수를 위한 군비를 모은다",   effect = { troops = 1000, ambition = 1 } },
+      { text = "[신중] 후계와 법도를 굳힌다", cond = { min_trait = { axis = "caution", val = 8 } }, effect = { loyal = 12, legitimacy = 8, defi = 5 } },
     },
   },
   {
@@ -129,6 +132,7 @@ M.SCENES = {
     lines = {
       { who = "dongzhuo", mood = "cruel", text = "천자를 쥔 자가 곧 천하의 주인이다! 누가 감히 거역하리요?" },
       { who = "lubu",     mood = "proud", text = "방천화극이 있는 한 어떤 반동탁군도 두렵지 않습니다." },
+      { who = "dongzhuo", mood = "laugh", text = "크하하! 그대만 내 곁에 있다면 제후들은 모두 양 떼에 불과하다." },
     },
     choices = {
       { text = "강경 진압에 나선다", effect = { troops = 1000, legitimacy = -3 } },
@@ -154,10 +158,12 @@ M.SCENES = {
     lines = {
       { who = "yuanshao", mood = "proud", text = "하북의 대군이 강을 건너면 조조는 하루도 버티지 못하리라." },
       { who = "caocao",   mood = "sharp", text = "병력은 많으나 결단이 부족한 자다. 오소의 군량을 노린다!" },
+      { who = "yuanshao", mood = "shock", text = "무엇이라? 군량 창고가 불탄다고? 이럴 수가!" },
     },
     choices = {
       { text = "군량 기습을 단행한다", effect = { gold = 600, cunning = 1 } },
       { text = "견고한 방어전을 펼친다", effect = { defi = 8, farm = 4 } },
+      { text = "[책략] 허유를 내통시켜 승부를 가른다", cond = { min_trait = { axis = "cunning", val = 9 } }, effect = { gold = 800, troops = 600, legitimacy = 3 } },
     },
   },
   {
@@ -179,6 +185,7 @@ M.SCENES = {
     lines = {
       { who = "liubiao", mood = "calm", text = "형주의 백성들이 현덕 공의 덕망을 높이 사오." },
       { who = "liubei",  mood = "warm", text = "백성을 지키는 것이 장부의 본분이지요." },
+      { who = "liubiao", mood = "sigh", text = "남은 형주의 안위가 오직 현덕 공의 손에 달려 있소." },
     },
     choices = {
       { text = "선정을 베푼다", effect = { benevolence = 2, morale = 6 } },
@@ -191,6 +198,7 @@ M.SCENES = {
     lines = {
       { who = "sunce",  mood = "joy",  text = "공근아, 이교를 얻었으니 강동의 봄이 더욱 빛나구나!" },
       { who = "zhouyu", mood = "warm", text = "형제와 뜻을 함께하니 무엇이 두렵겠습니까." },
+      { who = "sunce",  mood = "grin", text = "오늘 밤은 창을 내려놓고 강바람이나 실컷 마셔 보자!" },
     },
     choices = {
       { text = "연회를 열어 사기를 높인다", effect = { romantic = 1, morale = 6 } },
@@ -203,6 +211,7 @@ M.SCENES = {
     lines = {
       { who = "huanggai", mood = "resolute", text = "이 늙은 몸이 매를 맞아 적을 속일 수 있다면 기꺼이 감수하겠습니다." },
       { who = "zhouyu",   mood = "moved",    text = "노장군의 충의를 잊지 않겠소!" },
+      { who = "huanggai", mood = "fierce",   text = "피와 눈물쯤이야 아무것도 아닙니다. 조조의 배에 불을 붙이겠습니다!" },
     },
     choices = {
       { text = "계책을 승인한다", effect = { cunning = 1, morale = 7 } },
@@ -215,10 +224,12 @@ M.SCENES = {
     lines = {
       { who = "zhugeliang", mood = "mystic", text = "한겨울이라도 동남풍 사흘은 빌려 올 수 있사옵니다." },
       { who = "zhouyu",     mood = "shock",  text = "정말로 바람이 바뀌었구나! 전군 화공 준비!" },
+      { who = "zhugeliang", mood = "calm",   text = "바람은 잠시뿐입니다. 지체 없이 적벽을 불바다로 만드십시오." },
     },
     choices = {
       { text = "즉시 화공 개시", effect = { troops = 1000, morale = 8 } },
       { text = "예비 병력 확보", effect = { defi = 5, gold = 300 } },
+      { text = "[책략] 화공 후 퇴로 매복까지 완성", cond = { min_trait = { axis = "cunning", val = 8 } }, effect = { troops = 1200, morale = 10, gold = 250 } },
     },
   },
   {
@@ -227,10 +238,12 @@ M.SCENES = {
     lines = {
       { who = "caocao", mood = "plead",  text = "장군, 지난날 오관육장의 은혜를 기억하시나요?" },
       { who = "guanyu", mood = "torn",   text = "아아... 군령과 은의 사이에서 마음이 찢어지는구나." },
+      { who = "guanyu", mood = "solemn", text = "이번 한 번만 길을 비켜 주겠소. 다음엔 칼끝으로만 대하리다." },
     },
     choices = {
       { text = "은의를 갚고 놓아준다", effect = { benevolence = 2, romantic = 1 } },
       { text = "군령을 우선한다",       effect = { caution = 1, gold = 500 } },
+      { text = "[인덕] 의리로 천하의 민심을 얻는다", cond = { min_trait = { axis = "benevolence", val = 8 } }, effect = { legitimacy = 6, morale = 8, loyal = 5 } },
     },
   },
   {
@@ -1524,18 +1537,72 @@ M.TRAIT_MONOLOGUES = {
   caution     = { "서두르다가 그르치는 일을 수없이 보았습니다. 한 번 더 점검하십시오.", "돌다리도 두드려 보고 건너는 것이 장기전의 비결입니다." },
 }
 
--- v0.9.1 Seasonal & war-state ambient lines
+-- v0.9.5 Seasonal, war-state, captive, and unassigned ambient lines
 M.SEASON_LINES = {
-  ["봄"]   = { "봄바람이 불어오니 파종과 징병을 함께 살필 때입니다.", "얼었던 강이 녹아 행군로가 열리고 있습니다." },
-  ["여름"] = { "무더위가 심합니다. 병사들의 식수와 휴식을 챙기십시오.", "장마에 대비해 성벽과 제방을 점검해야 합니다." },
-  ["가을"] = { "결실의 계절입니다. 곳간을 채우고 군비를 정비할 호기입니다.", "서늘한 바람이 불어 원정을 떠나기 좋은 철이군요." },
-  ["겨울"] = { "한겨울 추위가 매섭습니다. 무리한 원정보다 내실이 우선입니다.", "눈보라가 치니 보급선과 난방에 각별히 신경 쓰십시오." },
+  ["봄"]   = {
+    "봄바람이 불어오니 파종과 징병을 함께 살필 때입니다.",
+    "얼었던 강이 녹아 행군로가 열리고 있습니다.",
+    "씨앗을 뿌리는 손길이 바쁩니다. 올가을 군량은 걱정 없겠습니다.",
+    "춘궁기가 오기 전에 백성들의 굶주림을 먼저 덜어 주십시오.",
+  },
+  ["여름"] = {
+    "무더위가 심합니다. 병사들의 식수와 휴식을 챙기십시오.",
+    "장마에 대비해 성벽과 제방을 점검해야 합니다.",
+    "병영에 열병이 돌지 않도록 위생과 약재를 미리 챙기십시오.",
+    "소나기가 잦아 보급 수레가 진창에 빠지기 쉽습니다.",
+  },
+  ["가을"] = {
+    "결실의 계절입니다. 곳간을 채우고 군비를 정비할 호기입니다.",
+    "서늘한 바람이 불어 원정을 떠나기 좋은 철이군요.",
+    "황금빛 들판을 지키려면 국경 수비를 한층 더 조여야 합니다.",
+    "추수가 끝나면 병사들의 사기가 오르고 행군도 수월해집니다.",
+  },
+  ["겨울"] = {
+    "한겨울 추위가 매섭습니다. 무리한 원정보다 내실이 우선입니다.",
+    "눈보라가 치니 보급선과 난방에 각별히 신경 쓰십시오.",
+    "얼어붙은 강은 뜻밖의 기습로가 될 수 있습니다. 밤샘 경계를 서십시오.",
+    "긴 겨울밤 동안 장수들의 마음을 다독이고 내년 계책을 세우십시오.",
+  },
 }
 
 M.WAR_LINES = {
   "전선이 열려 있습니다. 방어와 보급의 균형을 잃지 마십시오.",
   "적의 첩자가 근처를 맴돌고 있습니다. 경계를 강화하십시오.",
   "오래된 전쟁으로 병사들이 지쳐 갑니다. 포상과 휴식을 고려하십시오.",
+  "승전보가 이어질수록 방심을 경계해야 합니다.",
+  "병참이 끊기면 대군도 하루아침에 무너집니다.",
+  "인근 제후의 동태를 살피며 뒤통수를 노리는 자가 없는지 보십시오.",
+  "전쟁터의 민심을 잃으면 성을 얻어도 오래 지키지 못합니다.",
+  "노련한 척후병을 앞세워 매복부터 확인하는 것이 정석입니다.",
+}
+
+M.WAR_STATE_LINES = {
+  winning = {
+    "기세가 우리 쪽으로 기울었습니다! 적의 숨통을 끊을 호기입니다.",
+    "사기가 하늘을 찌릅니다. 다만 승리에 취해 진형을 흐트러뜨리지 마십시오.",
+  },
+  losing = {
+    "전세가 불리합니다. 성벽을 굳히고 원군과 보급을 서두르십시오.",
+    "지금 물러서는 것은 패배가 아닙니다. 힘을 비축해 반격을 노리십시오.",
+  },
+}
+
+M.CAPTIVE_LINES = {
+  "포로의 몸이라 해도 장부의 뜻까지 꺾을 수는 없소.",
+  "죽이려거든 깨끗이 죽이시오. 구차하게 목숨을 구걸하지 않겠소.",
+  "옛 주군을 향한 의리가 아직 가슴에 남아 있소이다.",
+  "진정한 군주라면 패장에게도 최소한의 예를 갖추는 법이지.",
+  "세상이 바뀌는구나. 이 몸이 다시 칼을 쥘 날이 올는지.",
+  "철창 너머로 보이는 달빛이 유난히 차갑구나.",
+}
+
+M.UNASSIGNED_LINES = {
+  "관직이 없으니 마음은 가볍되, 뜻이 쓰이지 못해 아쉽구나.",
+  "초야에 묻혀 있으나 천하의 소식만은 놓치지 않고 있소.",
+  "공을 세울 자리가 열리지 않는다면 떠날 때를 생각해야겠군.",
+  "주군께서 누구를 중용하시는지 장수들이 모두 지켜보고 있습니다.",
+  "한낱 무관으로 늙기에는 이 가슴의 불꽃이 아직 뜨겁소.",
+  "재주를 썩히는 일만큼 아까운 것은 없지요.",
 }
 
 -- General ambient Korean domestic reactions (high variety, used when officer has no unique line)
@@ -1581,10 +1648,16 @@ function M.pick_line(officer_id, context, rng_fn, traits, opts)
   else
     local r2 = rng_fn and rng_fn() or r
     local dom = dominant_axis(traits)
-    if dom and M.TRAIT_MONOLOGUES[dom] and r2 < 0.45 then
+    if opts and opts.state == "captive" then
+      pool = M.CAPTIVE_LINES
+    elseif opts and opts.state == "unassigned" then
+      pool = M.UNASSIGNED_LINES
+    elseif dom and M.TRAIT_MONOLOGUES[dom] and r2 < 0.45 then
       pool = M.TRAIT_MONOLOGUES[dom]
     elseif opts and opts.season and M.SEASON_LINES[opts.season] and r2 < 0.72 then
       pool = M.SEASON_LINES[opts.season]
+    elseif opts and opts.war_state and M.WAR_STATE_LINES[opts.war_state] and r2 < 0.88 then
+      pool = M.WAR_STATE_LINES[opts.war_state]
     elseif opts and opts.at_war and r2 < 0.88 then
       pool = M.WAR_LINES
     else

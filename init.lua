@@ -165,9 +165,10 @@ local function draw_common_head()
   local s = G.s
   local pf = s.factions[s.player_fid]
   local leg = pf and pf.legitimacy or 60
+  local pop = pf and pf.popularity or 50
   put(1, 1, BOLD .. fc(s.player_fid) .. "V ROTTK  " .. RESET .. fc(s.player_fid) .. pf.name .. "세력" .. RESET)
-  put(1, 28, DIM .. string.format("장수 %d명", #s.officers) .. RESET)
-  put(1, 42, GOLD .. string.format("정통 %d", leg) .. RESET)
+  put(1, 25, DIM .. string.format("장수%d", #s.officers) .. RESET)
+  put(1, 35, GOLD .. string.format("정통%d 인기%d", leg, pop) .. RESET)
   put(2, 1, GOLD .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
       .. "  " .. WHITE .. "금" .. pf.gold .. RESET)
   put(2, 34, WHITE .. "도시" .. #engine.cities_of(s, s.player_fid) .. RESET)
@@ -1061,10 +1062,15 @@ local function draw_dialogue_cell()
 
   if show_choices then
     local cidx = dlg.choice_idx or 1
+    local pf = s.factions[s.player_fid]
+    local ruler = pf and pf.ruler and find_officer(s, pf.ruler)
     for i = 1, math.min(#dlg.choices, 3) do
       local ch = dlg.choices[i]
-      local mark = (i == cidx) and (GOLD .. "▸ ") or (DIM .. "  ")
-      put(g.text_row + 1 + i, g.text_col, mark .. clip(ch.text or "", max_w - 4) .. RESET)
+      local ok_tr = (not engine.trait_cond_ok) or engine.trait_cond_ok(ch.cond, ruler and ruler.traits)
+      local label = ch.text or ""
+      if not ok_tr then label = "(기질미달) " .. label end
+      local mark = (i == cidx) and (GOLD .. "▸ ") or (ok_tr and (DIM .. "  ") or (DIM .. "  "))
+      put(g.text_row + 1 + i, g.text_col, mark .. clip(label, max_w - 4) .. RESET)
     end
   else
     put(g.text_row + 3, g.text_col, DIM .. "[Enter/Space] 다음   [Esc] 닫기" .. RESET)

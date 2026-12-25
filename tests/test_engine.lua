@@ -222,4 +222,45 @@ for _, sc in ipairs(data.dialogues.SCENES) do
 end
 print("M11 grand strategy OK")
 
+-- M13: v0.9.5 chained dialogues, trait branches, popularity & faction resentment, captive/unassigned lines
+local chain3, trait_ch = 0, 0
+for _, sc in ipairs(data.dialogues.SCENES) do
+  if sc.lines and #sc.lines >= 3 then chain3 = chain3 + 1 end
+  for _, ch in ipairs(sc.choices or {}) do
+    if ch.cond and ch.cond.min_trait then trait_ch = trait_ch + 1 end
+  end
+end
+assert(chain3 >= 18, "expected >=18 3+ turn chained scenes, got " .. chain3)
+assert(trait_ch >= 2, "expected >=2 trait-branched choices, got " .. trait_ch)
+assert(E.trait_cond_ok({ min_trait = { axis = "cunning", val = 8 } }, { cunning = 9 }) == true, "trait_cond_ok true")
+assert(E.trait_cond_ok({ min_trait = { axis = "cunning", val = 8 } }, { cunning = 5 }) == false, "trait_cond_ok false")
+assert(data.dialogues.CAPTIVE_LINES and #data.dialogues.CAPTIVE_LINES >= 4, "captive lines pool")
+assert(data.dialogues.UNASSIGNED_LINES and #data.dialogues.UNASSIGNED_LINES >= 4, "unassigned lines pool")
+assert(data.dialogues.WAR_LINES and #data.dialogues.WAR_LINES >= 6, "war lines expanded")
+local cap_ln = data.dialogues.pick_line(nil, "idle", function() return 0.5 end, nil, { state = "captive" })
+assert(type(cap_ln) == "string" and #cap_ln > 0, "pick_line captive")
+local una_ln = data.dialogues.pick_line(nil, "idle", function() return 0.5 end, nil, { state = "unassigned" })
+assert(type(una_ln) == "string" and #una_ln > 0, "pick_line unassigned")
+
+-- Popularity & opposition plot trigger
+assert(ts1.factions.cao.popularity == 50, "starting popularity 50")
+ts1.factions.cao.popularity = 0
+ts1.factions.cao.plot_cd = 0
+local leg_before = ts1.factions.cao.legitimacy
+E.end_turn(ts1)
+assert(ts1.factions.cao.legitimacy <= leg_before or ts1.factions.cao.plot_cd >= 1, "opposition plot fired")
+
+-- Faction post appointment & resentment
+local app_off = nil
+for _, o in ipairs(ts1.officers) do
+  if o.status == "alive" and o.fid == "cao" and o.id ~= ts1.factions.cao.ruler then
+    app_off = o; break
+  end
+end
+assert(app_off, "need cao officer for appoint")
+ts1.factions.cao.gold = math.max(ts1.factions.cao.gold, 500)
+local apr = E.command(ts1, { type = "appoint", officer = app_off.id, fid = "cao" })
+assert(apr.ok and app_off.post ~= nil, "appoint failed: " .. tostring(apr.msg))
+print("M13 popularity/factions/chains OK (chain3=" .. chain3 .. ", trait_ch=" .. trait_ch .. ")")
+
 print("ALL TESTS PASS")

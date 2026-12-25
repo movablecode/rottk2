@@ -205,6 +205,8 @@ function M.new(data, scenario_id, opts)
       id = fid, name = f.name, ruler = f.ruler, color = f.color,
       ai = f.ai, gold = sc.gold[fid] or 2000, cap = f.capital,
       legitimacy = has_emperor and 85 or 60,
+      popularity = 50,
+      plot_cd = 0,
       wars = {}, allies = {}, wear = 0,
     }
   end
@@ -215,7 +217,7 @@ function M.new(data, scenario_id, opts)
     local tr = (tmod and tmod.generate) and tmod.generate(o, s.seed) or nil
     s.officers[#s.officers+1] = {
       id = o.id, fid = home and sc.cities[home] or nil, city = home,
-      loyal = home and 88 or 60, status = "alive",
+      loyal = home and 88 or 60, resent = 0, status = "alive",
       traits = tr,
       def = o,
     }
@@ -559,7 +561,33 @@ function M.command(s, cmd)
     if not o or o.fid ~= fid then return err("아군 장수 아님") end
     if f.gold < 300 then return err("금 부족(300)") end
     f.gold = f.gold - 300; o.loyal = math.min(100, o.loyal + 18)
+    o.resent = math.max(0, (o.resent or 0) - 8)
+    f.popularity = math.min(100, (f.popularity or 50) + 1)
     return ok("포상 — 충성+18")
+
+  elseif t == "appoint" then
+    -- M13: Faction post appointment (raises appointee loyalty, adds resentment to unposted ambitious rivals)
+    local o = off(s, cmd.officer)
+    if not o or o.status ~= "alive" or o.fid ~= fid then return err("아군 장수가 아닙니다") end
+    if f.gold < 100 then return err("금 부족(100)") end
+    local post = cmd.post or (((o.def and o.def.war or 0) >= (o.def and o.def.int or 0)) and "대장군" or "승상")
+    f.gold = f.gold - 100
+    o.post = post
+    o.loyal = math.min(100, o.loyal + 10)
+    o.resent = math.max(0, (o.resent or 0) - 25)
+    f.popularity = math.min(100, (f.popularity or 50) + 2)
+    local upset = 0
+    for _, rv in ipairs(s.officers) do
+      if rv.status == "alive" and rv.fid == fid and rv.id ~= o.id and rv.id ~= f.ruler and not rv.post then
+        local r_amb = (rv.traits and rv.traits.ambition) or 6
+        if r_amb >= 8 then
+          rv.resent = math.min(100, (rv.resent or 0) + 12)
+          upset = upset + 1
+        end
+      end
+    end
+    log(s, string.format("[파벌] %s, %s 임명 (반발 %d명)", o.def.name, post, upset), "event")
+    return ok(string.format("%s 임명 완료 (충성+10, 타 야심가 반발 %d명)", post, upset))
 
   elseif t == "delegate" then
     -- M10: ROTK-3 style domestic delegation with officer trait & dialogue response
@@ -835,15 +863,48 @@ local function economy(s)
       -- M11 legitimacy drift: Luoyang (Emperor) or Shrine boosts legitimacy
       local emp_bonus = (s.cities.luoyang and s.cities.luoyang.fid == fid) and 1 or 0
       f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + emp_bonus + (has_shrine and 1 or 0)))
+      -- M13 popularity drift & opposition plot event when popularity <= 0
+      local my_cities = M.cities_of(s, fid)
+      local morale_sum = 0
+      for _, c in ipairs(my_cities) do morale_sum = morale_sum + (c.morale or 60) end
+      local avg_morale = (#my_cities > 0) and (morale_sum / #my_cities) or 60
+      local pop_drift = 0
+      if avg_morale >= 80 or has_shrine then pop_drift = pop_drift + 1 end
+      if avg_morale < 40 then pop_drift = pop_drift - 2 end
+      if (f.wear or 0) >= 4 then pop_drift = pop_drift - 1 end
+      f.popularity = math.max(-20, math.min(100, (f.popularity or 50) + pop_drift))
       f.gold = math.floor(f.gold + inc - upk)
       if f.gold < 0 then
-        for _, c in ipairs(M.cities_of(s, fid)) do
+        for _, c in ipairs(my_cities) do
           c.troops = math.floor(c.troops * 0.92)
         end
         f.gold = 0
+        f.popularity = math.max(-20, (f.popularity or 50) - 8)
         log(s, f.name .. "세력, 녹을 못 주어 병사가 이탈", "warn")
       end
-      for _, c in ipairs(M.cities_of(s, fid)) do c.used = false end
+      if (f.plot_cd or 0) > 0 then
+        f.plot_cd = f.plot_cd - 1
+      elseif (f.popularity or 50) <= 0 then
+        f.plot_cd = 2
+        f.legitimacy = math.max(10, (f.legitimacy or 60) - 3)
+        local target_o = nil
+        for _, o in ipairs(s.officers) do
+          if o.status == "alive" and o.fid == fid and o.id ~= f.ruler then
+            local oa = (o.traits and o.traits.ambition) or 6
+            if not target_o or oa > ((target_o.traits and target_o.traits.ambition) or 6) then
+              target_o = o
+            end
+          end
+        end
+        if target_o then
+          target_o.loyal = math.max(10, target_o.loyal - 6)
+          target_o.resent = math.min(100, (target_o.resent or 0) + 10)
+          log(s, string.format("[음모] %s세력 인기 추락 — %s 등 반대파 준동(충성-6)", f.name, target_o.def.name), "warn")
+        else
+          log(s, string.format("[음모] %s세력 인기 추락 — 반대파 유언비어 확산", f.name), "warn")
+        end
+      end
+      for _, c in ipairs(my_cities) do c.used = false end
     end
   end
 end
@@ -866,17 +927,26 @@ local function loyalty_tick(s)
       end
       if s.player_fid == o.fid then drift = drift + 1 end
       o.loyal = math.max(10, math.min(100, o.loyal + drift))
+      -- M13 faction resentment: unposted ambitious officers grow resentful
+      if o.id ~= f.ruler and not o.post and o_amb >= 8 then
+        o.resent = math.min(100, (o.resent or 0) + (((f.popularity or 50) < 50) and 2 or 1))
+      end
       -- M7 trait effect: high caution resists impulsive defection
       local defect_p = 0.30 - ((o_cau - 6) * 0.03)
       if defect_p < 0.08 then defect_p = 0.08 end
-      if o.loyal <= 35 and rnd(s) < defect_p then
+      local resent_defect = ((o.resent or 0) >= 60 and o_amb >= 8 and o.id ~= f.ruler)
+      if (o.loyal <= 35 and rnd(s) < defect_p) or (resent_defect and rnd(s) < 0.35) then
         local best_fid
         for fid2, f2 in pairs(s.factions) do
           if fid2 ~= o.fid and not f2.dead and (not best_fid or f2.gold > s.factions[best_fid].gold) then best_fid = fid2 end
         end
         if best_fid then
-          log(s, string.format("%s, %s로 이탈", o.def.name, s.factions[best_fid].name), "warn")
-          o.fid = best_fid; o.city = s.factions[best_fid].cap; o.loyal = 60
+          if resent_defect then
+            log(s, string.format("[파벌] %s, 관직 반발로 %s에 망명", o.def.name, s.factions[best_fid].name), "warn")
+          else
+            log(s, string.format("%s, %s로 이탈", o.def.name, s.factions[best_fid].name), "warn")
+          end
+          o.fid = best_fid; o.city = s.factions[best_fid].cap; o.loyal = 60; o.resent = 0; o.post = nil
         end
       end
     end
@@ -979,6 +1049,13 @@ function M.check_scenes(s)
   return nil
 end
 
+function M.trait_cond_ok(cond, traits)
+  if not cond or not cond.min_trait then return true end
+  if type(traits) ~= "table" then return false end
+  local mt = cond.min_trait
+  return (tonumber(traits[mt.axis]) or 0) >= (tonumber(mt.val) or 0)
+end
+
 function M.apply_dialogue_choice(s, scene, choice_idx)
   if not scene then return end
   local eff = nil
@@ -992,6 +1069,7 @@ function M.apply_dialogue_choice(s, scene, choice_idx)
   if not f or f.dead then return end
   if eff.gold then f.gold = math.max(0, f.gold + eff.gold) end
   if eff.legitimacy then f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + eff.legitimacy)) end
+  if eff.popularity then f.popularity = math.max(-20, math.min(100, (f.popularity or 50) + eff.popularity)) end
   local cities = M.cities_of(s, s.player_fid)
   local c = cities[1]
   if c then
