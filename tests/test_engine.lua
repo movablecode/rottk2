@@ -296,4 +296,34 @@ assert(exr.ok, "execute guanyu ok")
 assert(E.get_relation(mc1_s, "caocao", "liubei") < old_rel, "executing guanyu lowers caocao-liubei relation")
 print(string.format("MC1 relations OK (%d seeds, liubei rels=%d)", #data.relations.SEEDS, #lb_rels))
 
+-- MC2: Family & Succession (laws, heir, adopt, regency, dispute)
+local mc2_s = E.new(data, nil, { seed = 2002, player = "yuan" })
+local ys = mc2_s.factions.yuan
+assert(ys.succession == "primogeniture", "default succession primogeniture")
+assert(E.command(mc2_s, { type = "set_succession", law = "clan", fid = "yuan" }).ok, "set_succession clan")
+assert(ys.succession == "clan", "law changed to clan")
+assert(E.command(mc2_s, { type = "set_succession", law = "primogeniture", fid = "yuan" }).ok, "set_succession primogeniture")
+-- Ensure yuantan and yuanshang are alive in yuan faction for succession test
+local yt = E.off(mc2_s, "yuantan"); local ysh = E.off(mc2_s, "yuanshang")
+yt.fid = "yuan"; yt.status = "alive"; yt.city = ys.cap
+yt.traits = yt.traits or {}; yt.traits.ambition = 9
+ysh.fid = "yuan"; ysh.status = "alive"; ysh.city = ys.cap
+local cands = E.succession_candidates(mc2_s, "yuan")
+assert(#cands >= 2, "yuan has >=2 succession candidates")
+local shr = E.command(mc2_s, { type = "set_heir", officer = "yuanshang", fid = "yuan" })
+assert(shr.ok and ys.heir == "yuanshang", "set_heir yuanshang")
+-- Resolve succession: yuanshang becomes ruler, yuantan (nemesis, amb=9) triggers dispute
+local succ_res = E.resolve_succession(mc2_s, "yuan")
+assert(succ_res and succ_res.ruler == "yuanshang", "yuanshang succeeded as ruler")
+assert(succ_res.dispute and succ_res.dispute.rival == "yuantan", "succession dispute triggered by yuantan")
+assert(ys.ruler == "yuanshang" and ys.heir == nil, "state updated after succession")
+-- Adoption test
+local adr = E.command(mc2_s, { type = "adopt", parent = "yuanshang", child = "gaolan", fid = "yuan" })
+assert(adr.ok and E.off(mc2_s, "gaolan").adopted_of == "yuanshang", "adopt sets adopted_of")
+-- Save/load preserves succession fields
+local mc2_str = E.save_str(mc2_s)
+local mc2_s2 = E.load_str(data, mc2_str)
+assert(mc2_s2.factions.yuan.succession == "primogeniture" and mc2_s2.factions.yuan.ruler == "yuanshang", "MC2 save/load")
+print("MC2 succession OK (ruler=" .. tostring(ys.ruler) .. ", dispute=" .. tostring(succ_res.dispute ~= nil) .. ")")
+
 print("ALL TESTS PASS")

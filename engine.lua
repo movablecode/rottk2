@@ -281,6 +281,175 @@ function M.relation_defect_mod(s, o, ruler_id)
   return mod
 end
 
+local SUCCESSION_LABEL = {
+  primogeniture = "장자 상속",
+  brother       = "형제 상속",
+  clan          = "일족 상속",
+}
+M.SUCCESSION_LABEL = SUCCESSION_LABEL
+
+function M.succession_law_label(law)
+  return SUCCESSION_LABEL[law or "primogeniture"] or "장자 상속"
+end
+
+local function rel_dir_from(s, a, b, rtype)
+  if not s or not s.rel_meta then return nil end
+  local meta = s.rel_meta[rel_key(a, b)]
+  local d = meta and meta.dir and meta.dir[rtype]
+  return d and d.from or nil
+end
+
+local function is_child_of(s, parent_id, o)
+  if not o then return false end
+  if o.adopted_of == parent_id then return true end
+  if M.has_relation_type(s, parent_id, o.id, "parent_child") then
+    local from = rel_dir_from(s, parent_id, o.id, "parent_child")
+    return from == nil or from == parent_id
+  end
+  return false
+end
+
+function M.officer_age(s, o)
+  if not o or not o.def or not o.def.born or o.def.born <= 0 then return 30 end
+  return math.max(0, (s.year or 189) - o.def.born)
+end
+
+-- MC2: Ranked succession candidates for faction `fid` under its succession law.
+function M.succession_candidates(s, fid)
+  local f = s and s.factions and s.factions[fid]
+  if not f or f.dead then return {} end
+  local ruler_id = f.ruler
+  local law = f.succession or "primogeniture"
+  local cands = {}
+  local function push(o, rank, score)
+    cands[#cands + 1] = { id = o.id, officer = o, rank = rank, score = score }
+  end
+  for _, o in ipairs(s.officers) do
+    if o.status == "alive" and o.fid == fid and o.id ~= ruler_id then
+      local age = M.officer_age(s, o)
+      local ability = ((o.def and o.def.ldr) or 50) + ((o.def and o.def.chr) or 50)
+      local rel_r = ruler_id and M.get_relation(s, ruler_id, o.id) or 0
+      local is_child = ruler_id and is_child_of(s, ruler_id, o)
+      local is_sib = ruler_id and M.has_relation_type(s, ruler_id, o.id, "sibling")
+      local is_kin = ruler_id and M.has_relation_type(s, ruler_id, o.id, "kin")
+      local rank, score = 4, ability + rel_r * 0.2
+      if law == "primogeniture" then
+        if is_child then rank = 1; score = age * 10 + (o.adopted_of and -5 or 0) + rel_r * 0.1
+        elseif is_sib then rank = 2; score = age * 10 + rel_r * 0.1
+        elseif is_kin then rank = 3; score = ability + rel_r * 0.2 end
+      elseif law == "brother" then
+        if is_sib then rank = 1; score = age * 10 + rel_r * 0.1
+        elseif is_child then rank = 2; score = age * 10 + rel_r * 0.1
+        elseif is_kin then rank = 3; score = ability + rel_r * 0.2 end
+      else -- clan
+        if is_child or is_sib or is_kin then
+          rank = 1; score = ability + rel_r * 0.3
+        end
+      end
+      push(o, rank, score)
+    end
+  end
+  table.sort(cands, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.score ~= b.score then return a.score > b.score end
+    return a.id < b.id
+  end)
+  return cands
+end
+
+local function pick_regent(s, fid, ruler_id)
+  local best, best_sc = nil, -999
+  for _, o in ipairs(s.officers) do
+    if o.status == "alive" and o.fid == fid and o.id ~= ruler_id then
+      local pol = (o.def and o.def.pol) or 40
+      local intl = (o.def and o.def.int) or 40
+      local rel = ruler_id and M.get_relation(s, ruler_id, o.id) or 0
+      local sc = pol + intl + rel * 0.6 + (o.loyal or 50) * 0.4
+      if sc > best_sc then best_sc = sc; best = o end
+    end
+  end
+  return best
+end
+
+-- MC2: Handle ruler death -> succession -> regency -> rival dispute / civil split risk.
+function M.resolve_succession(s, fid)
+  local f = s and s.factions and s.factions[fid]
+  if not f or f.dead then return nil end
+  local old_ruler = f.ruler
+  local cands = M.succession_candidates(s, fid)
+  local heir_obj = nil
+  if f.heir then
+    local h = off(s, f.heir)
+    if h and h.status == "alive" and h.fid == fid and h.id ~= old_ruler then
+      heir_obj = h
+    end
+  end
+  if not heir_obj and #cands > 0 then
+    heir_obj = cands[1].officer
+  end
+  if not heir_obj then
+    log(s, string.format("[세습] %s세력, 후계자 없음 — 세력 혼란", f.name), "warn")
+    f.heir = nil; f.regent = nil
+    return nil
+  end
+
+  local new_id = heir_obj.id
+  f.ruler = new_id
+  f.heir = nil
+  f.regent = nil
+  heir_obj.loyal = 100
+  local law_name = M.succession_law_label(f.succession)
+  log(s, string.format("[세습] %s세력 새 군주 %s 즉위 (%s)", f.name, heir_obj.def.name, law_name), "event")
+
+  -- Regency if new ruler is young (<18) or badly wounded
+  local age = M.officer_age(s, heir_obj)
+  if age < 18 or (heir_obj.wound and heir_obj.wound > 0) then
+    local reg = pick_regent(s, fid, new_id)
+    if reg then
+      f.regent = reg.id
+      log(s, string.format("[섭정] %s, %s의 섭정으로 취임", reg.def.name, heir_obj.def.name), "event")
+    end
+  end
+
+  -- Succession dispute check against top rival candidate
+  local dispute = nil
+  for _, c in ipairs(cands) do
+    local rv = c.officer
+    if rv.id ~= new_id and rv.status == "alive" and rv.fid == fid then
+      local r_info = M.get_relation_info(s, new_id, rv.id)
+      local rv_amb = (rv.traits and rv.traits.ambition) or 6
+      local hostile = (r_info.score <= -15) or M.has_relation_type(s, new_id, rv.id, "rival") or M.has_relation_type(s, new_id, rv.id, "nemesis")
+      if hostile and rv_amb >= 8 then
+        rv.loyal = math.max(10, (rv.loyal or 60) - 20)
+        rv.resent = math.min(100, (rv.resent or 0) + 25)
+        f.popularity = math.max(-20, (f.popularity or 50) - 10)
+        f.legitimacy = math.max(10, (f.legitimacy or 60) - 6)
+        dispute = { rival = rv.id, severe = false }
+        local my_cities = M.cities_of(s, fid)
+        if rv_amb >= 10 and #my_cities >= 2 then
+          -- Severe dispute: rival defects to another faction or sparks unrest
+          local other_fid = nil
+          for fid2, f2 in pairs(s.factions) do
+            if fid2 ~= fid and not f2.dead then other_fid = fid2; break end
+          end
+          if other_fid then
+            rv.fid = other_fid; rv.city = s.factions[other_fid].cap; rv.loyal = 60; rv.post = nil
+            dispute.severe = true
+            log(s, string.format("[후계 분쟁] %s, %s 즉위에 반발해 %s로 망명!", rv.def.name, heir_obj.def.name, s.factions[other_fid].name), "warn")
+          else
+            log(s, string.format("[후계 분쟁] %s, %s 즉위에 불복!", rv.def.name, heir_obj.def.name), "warn")
+          end
+        else
+          log(s, string.format("[후계 분쟁] %s, %s 즉위에 반발 (충성-20, 반발+25)", rv.def.name, heir_obj.def.name), "warn")
+        end
+        break
+      end
+    end
+  end
+
+  return { ruler = new_id, regent = f.regent, dispute = dispute }
+end
+
 local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300, civil = 260 }
 local BUILDING_LABEL = { market = "시장", hospital = "병원", barracks = "병영", shrine = "제례각", civil = "토목" }
 M.BUILDING_COST = BUILDING_COST
@@ -371,6 +540,9 @@ function M.new(data, scenario_id, opts)
       legitimacy = has_emperor and 85 or 60,
       popularity = 50,
       plot_cd = 0,
+      succession = "primogeniture",
+      heir = nil,
+      regent = nil,
       wars = {}, allies = {}, wear = 0,
     }
   end
@@ -732,6 +904,45 @@ function M.command(s, cmd)
       return ok("선전포고")
     end
     return err("unknown diplomacy")
+
+  elseif t == "set_succession" then
+    local law = cmd.law
+    if not SUCCESSION_LABEL[law] then return err("알 수 없는 상속법: " .. tostring(law)) end
+    f.succession = law
+    local leg_d = (law == "primogeniture") and 3 or ((law == "clan") and -2 or 0)
+    f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + leg_d))
+    log(s, string.format("[세습] %s세력 상속법 변경: %s", f.name, SUCCESSION_LABEL[law]), "event")
+    return ok("상속법 변경: " .. SUCCESSION_LABEL[law])
+
+  elseif t == "set_heir" then
+    local o = off(s, cmd.officer)
+    if not o or o.status ~= "alive" or o.fid ~= fid or o.id == f.ruler then
+      return err("후계자로 지정할 수 없는 장수입니다")
+    end
+    local prev_heir = f.heir and off(s, f.heir)
+    f.heir = o.id
+    o.loyal = math.min(100, (o.loyal or 60) + 12)
+    o.resent = math.max(0, (o.resent or 0) - 20)
+    if prev_heir and prev_heir.id ~= o.id then
+      prev_heir.loyal = math.max(10, (prev_heir.loyal or 60) - 12)
+      prev_heir.resent = math.min(100, (prev_heir.resent or 0) + 15)
+      M.add_relation(s, prev_heir.id, o.id, -18)
+      M.set_relation_type(s, prev_heir.id, o.id, "rival", "후계자 교체 갈등")
+    end
+    log(s, string.format("[세습] %s세력 후계자 지정: %s", f.name, o.def.name), "event")
+    return ok("후계자 지정: " .. o.def.name)
+
+  elseif t == "adopt" then
+    local p = off(s, cmd.parent)
+    local ch = off(s, cmd.child)
+    if not p or not ch or p.status ~= "alive" or ch.status ~= "alive" or p.id == ch.id then
+      return err("입양 대상이 유효하지 않습니다")
+    end
+    ch.adopted_of = p.id
+    M.set_relation_type(s, p.id, ch.id, "parent_child", "양부자")
+    M.add_relation(s, p.id, ch.id, 30)
+    log(s, string.format("[세습] %s, %s를 양자로 들임", p.def.name, ch.def.name), "event")
+    return ok(string.format("%s 입양 완료", ch.def.name))
 
   elseif t == "reward" then
     local o = off(s, cmd.officer)
@@ -1096,6 +1307,25 @@ local function economy(s)
           log(s, string.format("[음모] %s세력 인기 추락 — 반대파 유언비어 확산", f.name), "warn")
         end
       end
+      -- MC2: ambitious & disloyal regent erodes legitimacy and popularity
+      if f.regent then
+        local reg = off(s, f.regent)
+        if not reg or reg.status ~= "alive" or reg.fid ~= fid then
+          f.regent = nil
+        else
+          local r_amb = (reg.traits and reg.traits.ambition) or 6
+          if r_amb >= 10 and (reg.loyal or 60) < 65 then
+            f.legitimacy = math.max(10, (f.legitimacy or 60) - 2)
+            f.popularity = math.max(-20, (f.popularity or 50) - 2)
+            log(s, string.format("[섭정] %s, 권세를 전횡하여 정통성 하락", reg.def.name), "warn")
+          end
+          local ruler_o = f.ruler and off(s, f.ruler)
+          if ruler_o and M.officer_age(s, ruler_o) >= 18 and not (ruler_o.wound and ruler_o.wound > 0) then
+            f.regent = nil
+            log(s, string.format("[섭정] %s 친정 개시 (%s 섭정 종료)", ruler_o.def.name, reg.def.name), "event")
+          end
+        end
+      end
       for _, c in ipairs(my_cities) do c.used = false end
     end
   end
@@ -1162,9 +1392,15 @@ local function deaths_tick(s)
       if d.died and d.died > 0 and s.year >= d.died then
         o.status = "dead"; o.city = nil
         log(s, string.format("%s 병사 (향년 %d세)", d.name, s.year - (d.born or s.year)), "event")
+        if o.fid and s.factions[o.fid] and s.factions[o.fid].ruler == o.id then
+          M.resolve_succession(s, o.fid)
+        end
       elseif (d.born or 0) > 0 and s.year - d.born > 68 and rnd(s) < 0.06 then
         o.status = "dead"; o.city = nil
         log(s, string.format("%s, 노환으로 별세", d.name), "event")
+        if o.fid and s.factions[o.fid] and s.factions[o.fid].ruler == o.id then
+          M.resolve_succession(s, o.fid)
+        end
       end
     elseif o.status == "captive" then
       if rnd(s) < 0.03 then o.status = "dead"; log(s, o.def.name .. ", 옥사", "warn") end
