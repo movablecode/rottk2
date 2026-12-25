@@ -508,6 +508,7 @@ function M.new(data, scenario_id, opts)
     def = data,
     factions = {}, cities = {}, officers = {},
     log = {}, fired_events = {}, fired_scenes = {},
+    event_queue = {},
     pending_dialogue = nil, relations = {}, rel_meta = {}, action_points = {},
   }
 
@@ -1426,22 +1427,242 @@ local function wanderer_tick(s)
   log(s, string.format("유랑 객장 %s, %s에 출사", o.def.name, s.factions[fid].name), "event")
 end
 
-function M.events_apply(s)
-  local evs = DEF.events
-  local fired = s.fired_events
+local function find_event_by_id(s, eid)
+  local evs = (s and s.def and s.def.events) or (DEF and DEF.events) or {}
   for _, ev in ipairs(evs) do
-    if not fired[ev.id] and s.year * 12 + s.month >= ev.year * 12 + (ev.month or 1) then
-      local hist_level = ev.hist or 1
-      if s.historic >= hist_level then
-        local go = true
-        if s.historic == 1 and rnd(s) < 0.35 then go = false end
-        if go and (not ev.cond or ev.cond(s, M)) then
-          fired[ev.id] = true
-          if ev.effect then ev.effect(s, M) end
-          if ev.text then log(s, "[사]" .. ev.text, "event") end
+    if ev.id == eid then return ev end
+  end
+  return nil
+end
+
+-- MC3: Evaluate CK3-style option requirement -> (ok, reason)
+function M.eval_requirement(s, req, actor)
+  if not req then return true, nil end
+  local reasons = {}
+  local f = s and s.factions and s.factions[s.player_fid]
+  if not actor and f and f.ruler then actor = off(s, f.ruler) end
+  if req.min_gold and f and (f.gold or 0) < req.min_gold then
+    reasons[#reasons + 1] = string.format("금 %d 이상", req.min_gold)
+  end
+  if req.min_legitimacy and f and (f.legitimacy or 60) < req.min_legitimacy then
+    reasons[#reasons + 1] = string.format("정통성 %d 이상", req.min_legitimacy)
+  end
+  if req.min_popularity and f and (f.popularity or 50) < req.min_popularity then
+    reasons[#reasons + 1] = string.format("인기 %d 이상", req.min_popularity)
+  end
+  if req.min_trait then
+    local mt = req.min_trait
+    local target = (mt.officer and off(s, mt.officer)) or actor
+    local tr = target and target.traits
+    local cur = tr and (tonumber(tr[mt.axis]) or 0) or 0
+    if cur < (tonumber(mt.val) or 0) then
+      local lbl = (s.def and s.def.traits and s.def.traits.LABELS and s.def.traits.LABELS[mt.axis]) or mt.axis
+      reasons[#reasons + 1] = string.format("%s %d 이상", lbl, mt.val)
+    end
+  end
+  if req.relation then
+    local r = req.relation
+    local sc = M.get_relation(s, r.a, r.b)
+    if r.min and sc < r.min then reasons[#reasons + 1] = string.format("관계 %+d 이상", r.min) end
+    if r.max and sc > r.max then reasons[#reasons + 1] = string.format("관계 %+d 이하", r.max) end
+  end
+  if req.fn and not req.fn(s, M, actor) then
+    reasons[#reasons + 1] = req.reason or "조건 미달"
+  end
+  if #reasons > 0 then
+    return false, req.reason or table.concat(reasons, ", ")
+  end
+  return true, nil
+end
+
+-- MC3: Evaluate CK3-style trigger table or function
+function M.eval_trigger(s, trig, ctx)
+  if trig == nil then return true end
+  if type(trig) == "function" then return trig(s, M, ctx) and true or false end
+  if type(trig) ~= "table" then return true end
+  if trig.min_year and s.year < trig.min_year then return false end
+  if trig.max_year and s.year > trig.max_year then return false end
+  if trig.player_fid and s.player_fid ~= trig.player_fid then return false end
+  if trig.alive then
+    for _, oid in ipairs(trig.alive) do
+      local o = off(s, oid)
+      if not o or o.status ~= "alive" then return false end
+    end
+  end
+  if trig.min_trait then
+    local mt = trig.min_trait
+    local o = mt.officer and off(s, mt.officer) or (s.factions[s.player_fid] and off(s, s.factions[s.player_fid].ruler))
+    local cur = (o and o.traits and tonumber(o.traits[mt.axis])) or 0
+    if cur < (tonumber(mt.val) or 0) then return false end
+  end
+  if trig.relation then
+    local r = trig.relation
+    local sc = M.get_relation(s, r.a, r.b)
+    if r.min and sc < r.min then return false end
+    if r.max and sc > r.max then return false end
+  end
+  if trig.fn and not trig.fn(s, M, ctx) then return false end
+  return true
+end
+
+local function apply_event_effect_table(s, eff)
+  if type(eff) ~= "table" then return end
+  local f = s.factions[s.player_fid]
+  if f and not f.dead then
+    if eff.gold then f.gold = math.max(0, f.gold + eff.gold) end
+    if eff.legitimacy then f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + eff.legitimacy)) end
+    if eff.popularity then f.popularity = math.max(-20, math.min(100, (f.popularity or 50) + eff.popularity)) end
+    if eff.heir then
+      local ho = off(s, eff.heir)
+      if ho and ho.status == "alive" and ho.fid == s.player_fid then f.heir = eff.heir end
+    end
+    local cities = M.cities_of(s, s.player_fid)
+    local c = cities[1]
+    if c then
+      if eff.troops then c.troops = math.max(100, c.troops + eff.troops) end
+      if eff.morale then c.morale = math.max(10, math.min(100, c.morale + eff.morale)) end
+      if eff.farm then c.farm = math.max(1, math.min(100, c.farm + eff.farm)) end
+      if eff.trade then c.trade = math.max(1, math.min(100, c.trade + eff.trade)) end
+      if eff.defi then c.defi = math.max(1, math.min(100, c.defi + eff.defi)) end
+    end
+    if eff.loyal then
+      for _, o in ipairs(s.officers) do
+        if o.status == "alive" and o.fid == s.player_fid then
+          o.loyal = math.max(10, math.min(100, o.loyal + eff.loyal))
         end
       end
     end
+    local ruler = f.ruler and off(s, f.ruler)
+    if ruler and ruler.traits then
+      for _, ax in ipairs({ "ambition", "valour", "cunning", "benevolence", "romantic", "caution" }) do
+        if eff[ax] then
+          ruler.traits[ax] = math.max(1, math.min(12, (ruler.traits[ax] or 6) + eff[ax]))
+        end
+      end
+    end
+  end
+  if eff.relations then
+    for _, rel in ipairs(eff.relations) do
+      if rel.a and rel.b then
+        if rel.delta then M.add_relation(s, rel.a, rel.b, rel.delta) end
+        if rel.type then M.set_relation_type(s, rel.a, rel.b, rel.type, rel.note) end
+      end
+    end
+  end
+end
+
+-- MC3: Open a CK3 event in the existing pending_dialogue modal
+function M.open_event(s, ev, ctx)
+  if not s or not ev then return nil end
+  if ev.immediate then ev.immediate(s, M, ctx) end
+  local lines = ev.lines
+  if not lines or #lines == 0 then
+    lines = { { who = (ev.who and ev.who[1]) or nil, mood = "solemn", text = ev.text or ev.title or "" } }
+  end
+  local choices = nil
+  if ev.options and #ev.options > 0 then
+    choices = {}
+    for i, opt in ipairs(ev.options) do
+      choices[i] = {
+        text = opt.text,
+        requirement = opt.requirement,
+        cond = opt.cond,
+        tags = opt.tags,
+        effect = opt.effect,
+        next = opt.next,
+        next_delay = opt.next_delay,
+      }
+    end
+  end
+  s.pending_dialogue = {
+    id = ev.id,
+    event_id = ev.id,
+    is_event = true,
+    category = ev.category or "event",
+    title = ev.title or "이벤트",
+    year = ev.year or s.year,
+    who = ev.who or {},
+    lines = lines,
+    choices = choices,
+    effects = ev.effect,
+    line_idx = 1,
+    choice_idx = 1,
+  }
+  return s.pending_dialogue
+end
+
+function M.events_apply(s)
+  local evs = (s.def and s.def.events) or (DEF and DEF.events) or {}
+  local fired = s.fired_events
+  s.event_queue = s.event_queue or {}
+
+  -- Process queued delayed follow-up events first
+  if not s.pending_dialogue and #s.event_queue > 0 then
+    for i = 1, #s.event_queue do
+      local q = s.event_queue[i]
+      if (q.due_turn or 0) <= (s.turn or 1) then
+        table.remove(s.event_queue, i)
+        local qev = find_event_by_id(s, q.id)
+        if qev then
+          fired[qev.id] = true
+          M.open_event(s, qev, q.ctx)
+          break
+        end
+      end
+    end
+  end
+
+  local interactive_cands = {}
+  for _, ev in ipairs(evs) do
+    local once = (ev.once ~= false)
+    local can_repeat = not once or not fired[ev.id]
+    if can_repeat and not ev.chain_only then
+      if ev.options and #ev.options > 0 then
+        -- MC3 interactive event with trigger/mtth/weight
+        if not s.pending_dialogue and M.eval_trigger(s, ev.trigger) and (not ev.cond or ev.cond(s, M)) then
+          local mtth_m = (type(ev.mtth) == "table" and ev.mtth.months) or (type(ev.mtth) == "number" and ev.mtth) or nil
+          local pass_mtth = true
+          if mtth_m and mtth_m > 0 then
+            local p = 1.0 - (0.5 ^ (3.0 / mtth_m))
+            pass_mtth = (rnd(s) < p)
+          end
+          if pass_mtth then
+            local w = (type(ev.weight) == "function") and ev.weight(s, M) or (ev.weight or 100)
+            if w > 0 then
+              interactive_cands[#interactive_cands + 1] = { ev = ev, w = w }
+            end
+          end
+        end
+      else
+        -- Legacy historical event (100% backward compatible)
+        if ev.year and s.year * 12 + s.month >= ev.year * 12 + (ev.month or 1) then
+          local hist_level = ev.hist or 1
+          if s.historic >= hist_level then
+            local go = true
+            if s.historic == 1 and rnd(s) < 0.35 then go = false end
+            if go and M.eval_trigger(s, ev.trigger) and (not ev.cond or ev.cond(s, M)) then
+              fired[ev.id] = true
+              if ev.immediate then ev.immediate(s, M) end
+              if ev.effect then ev.effect(s, M) end
+              if ev.text then log(s, "[사]" .. ev.text, "event") end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  if not s.pending_dialogue and #interactive_cands > 0 then
+    local sum = 0
+    for _, c in ipairs(interactive_cands) do sum = sum + c.w end
+    local roll = rnd(s) * sum
+    local chosen = interactive_cands[1].ev
+    for _, c in ipairs(interactive_cands) do
+      roll = roll - c.w
+      if roll <= 0 then chosen = c.ev; break end
+    end
+    fired[chosen.id] = true
+    M.open_event(s, chosen)
   end
 end
 
@@ -1489,46 +1710,39 @@ function M.trait_cond_ok(cond, traits)
 end
 
 function M.apply_dialogue_choice(s, scene, choice_idx)
-  if not scene then return end
-  local eff = nil
-  if scene.choices and scene.choices[choice_idx] then
-    eff = scene.choices[choice_idx].effect
-  elseif scene.effects then
-    eff = scene.effects
-  end
-  if type(eff) ~= "table" then return end
+  if not scene then return true end
+  local ch = scene.choices and scene.choices[choice_idx] or nil
   local f = s.factions[s.player_fid]
-  if not f or f.dead then return end
-  if eff.gold then f.gold = math.max(0, f.gold + eff.gold) end
-  if eff.legitimacy then f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + eff.legitimacy)) end
-  if eff.popularity then f.popularity = math.max(-20, math.min(100, (f.popularity or 50) + eff.popularity)) end
-  local cities = M.cities_of(s, s.player_fid)
-  local c = cities[1]
-  if c then
-    if eff.troops then c.troops = math.max(100, c.troops + eff.troops) end
-    if eff.morale then c.morale = math.max(10, math.min(100, c.morale + eff.morale)) end
-    if eff.farm then c.farm = math.max(1, math.min(100, c.farm + eff.farm)) end
-    if eff.trade then c.trade = math.max(1, math.min(100, c.trade + eff.trade)) end
-    if eff.defi then c.defi = math.max(1, math.min(100, c.defi + eff.defi)) end
+  local ruler = f and f.ruler and off(s, f.ruler)
+  -- MC3: enforce requirement on interactive event choices
+  if ch and ch.requirement then
+    local ok_req, reason = M.eval_requirement(s, ch.requirement, ruler)
+    if not ok_req then return false, reason end
   end
-  if eff.loyal then
-    for _, o in ipairs(s.officers) do
-      if o.status == "alive" and o.fid == s.player_fid then
-        o.loyal = math.max(10, math.min(100, o.loyal + eff.loyal))
-      end
-    end
+  local eff = ch and ch.effect or scene.effects
+  if type(eff) == "function" then
+    eff(s, M)
+  elseif type(eff) == "table" then
+    apply_event_effect_table(s, eff)
   end
-  -- Apply small trait nudge to faction ruler if present
-  local ruler = f.ruler and off(s, f.ruler)
-  if ruler and ruler.traits then
-    for _, ax in ipairs({ "ambition", "valour", "cunning", "benevolence", "romantic", "caution" }) do
-      if eff[ax] then
-        ruler.traits[ax] = math.max(1, math.min(12, (ruler.traits[ax] or 6) + eff[ax]))
-      end
-    end
-  end
-  log(s, string.format("[명장면] %s", scene.title or "?"), "event")
+  local tag = scene.is_event and "[이벤트]" or "[명장면]"
+  log(s, string.format("%s %s", tag, scene.title or "?"), "event")
   s.pending_dialogue = nil
+  -- MC3: handle follow-up event chaining
+  if ch and ch.next then
+    local delay = tonumber(ch.next_delay) or 0
+    if delay <= 0 then
+      local next_ev = find_event_by_id(s, ch.next)
+      if next_ev then
+        s.fired_events[next_ev.id] = true
+        M.open_event(s, next_ev)
+      end
+    else
+      s.event_queue = s.event_queue or {}
+      s.event_queue[#s.event_queue + 1] = { id = ch.next, due_turn = (s.turn or 1) + delay }
+    end
+  end
+  return true
 end
 
 function M.end_turn(s)

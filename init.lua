@@ -1116,10 +1116,20 @@ local function draw_dialogue_cell()
     for i = 1, math.min(#dlg.choices, 3) do
       local ch = dlg.choices[i]
       local ok_tr = (not engine.trait_cond_ok) or engine.trait_cond_ok(ch.cond, ruler and ruler.traits)
+      local ok_req, req_reason = true, nil
+      if ch.requirement and engine.eval_requirement then
+        ok_req, req_reason = engine.eval_requirement(s, ch.requirement, ruler)
+      end
+      local allowed = ok_tr and ok_req
       local label = ch.text or ""
-      if not ok_tr then label = "(기질미달) " .. label end
-      local mark = (i == cidx) and (GOLD .. "▸ ") or (ok_tr and (DIM .. "  ") or (DIM .. "  "))
-      put(g.text_row + 1 + i, g.text_col, mark .. clip(label, max_w - 4) .. RESET)
+      if not ok_req then
+        label = label .. " [불가: " .. (req_reason or "조건 미달") .. "]"
+      elseif not ok_tr then
+        label = "(기질미달) " .. label
+      end
+      local col = allowed and ((i == cidx) and GOLD or WHITE) or DIM
+      local mark = (i == cidx) and "▸ " or "  "
+      put(g.text_row + 1 + i, g.text_col, col .. mark .. clip(label, max_w - 4) .. RESET)
     end
   else
     put(g.text_row + 3, g.text_col, DIM .. "[Enter/Space] 다음   [Esc] 닫기" .. RESET)
@@ -1459,8 +1469,12 @@ local function on_key(k, c)
       if idx < #lines then
         dlg.line_idx = idx + 1
       else
-        engine.apply_dialogue_choice(s, dlg, dlg.choice_idx or 1)
-        G.mode = "play"
+        local applied, reason = engine.apply_dialogue_choice(s, dlg, dlg.choice_idx or 1)
+        if applied == false then
+          set_msg("선택 불가: " .. (reason or "조건 미달"))
+        elseif not s.pending_dialogue then
+          G.mode = "play"
+        end
       end
     end
     return

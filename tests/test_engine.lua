@@ -326,4 +326,37 @@ local mc2_s2 = E.load_str(data, mc2_str)
 assert(mc2_s2.factions.yuan.succession == "primogeniture" and mc2_s2.factions.yuan.ruler == "yuanshang", "MC2 save/load")
 print("MC2 succession OK (ruler=" .. tostring(ys.ruler) .. ", dispute=" .. tostring(succ_res.dispute ~= nil) .. ")")
 
+-- MC3: CK3-style event framework (trigger, mtth/weight, requirement, chain, queue)
+local mc3_s = E.new(data, nil, { seed = 3003, player = "cao" })
+mc3_s.year = 217
+mc3_s.factions.cao.gold = 500
+local cp = E.off(mc3_s, "caopi"); cp.fid = "cao"; cp.status = "alive"; cp.city = mc3_s.factions.cao.cap
+local cz = E.off(mc3_s, "caozhi"); cz.fid = "cao"; cz.status = "alive"; cz.city = mc3_s.factions.cao.cap
+local heir_ev = nil
+for _, ev in ipairs(data.events) do
+  if ev.id == "ck_cao_heir_dispute" then heir_ev = ev; break end
+end
+assert(heir_ev ~= nil, "ck_cao_heir_dispute exists")
+assert(E.eval_trigger(mc3_s, heir_ev.trigger) == true, "heir_ev trigger passes in 217 for cao")
+mc3_s.factions.cao.gold = 10
+local req_ok, req_reason = E.eval_requirement(mc3_s, heir_ev.options[1].requirement, E.off(mc3_s, "caocao"))
+assert(req_ok == false and type(req_reason) == "string" and #req_reason > 0, "requirement fails with reason when gold < 100")
+-- Open event & verify failing option is blocked
+E.open_event(mc3_s, heir_ev)
+assert(mc3_s.pending_dialogue and mc3_s.pending_dialogue.is_event == true, "open_event sets pending_dialogue")
+local bad_ok, bad_reason = E.apply_dialogue_choice(mc3_s, mc3_s.pending_dialogue, 1)
+assert(bad_ok == false and bad_reason ~= nil, "blocked choice returns false + reason")
+-- Give gold and choose option 1 -> chains immediately to ck_cao_heir_aftermath_pi
+mc3_s.factions.cao.gold = 500
+local good_ok = E.apply_dialogue_choice(mc3_s, mc3_s.pending_dialogue, 1)
+assert(good_ok == true, "valid choice succeeds")
+assert(mc3_s.factions.cao.heir == "caopi", "choice sets heir=caopi")
+assert(mc3_s.pending_dialogue and mc3_s.pending_dialogue.event_id == "ck_cao_heir_aftermath_pi", "chained event opened immediately")
+-- Close chained event and verify delayed queue
+mc3_s.pending_dialogue = nil
+mc3_s.event_queue = { { id = "ck_cao_heir_aftermath_zhi", due_turn = mc3_s.turn } }
+E.events_apply(mc3_s)
+assert(mc3_s.pending_dialogue and mc3_s.pending_dialogue.event_id == "ck_cao_heir_aftermath_zhi", "queued event fired")
+print("MC3 event framework OK (trigger/req/chain/queue)")
+
 print("ALL TESTS PASS")

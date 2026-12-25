@@ -204,6 +204,156 @@ local EVENTS = {
       buff_all(s, "sun", 0, 6, 3)
       damage_fid(s, "cao", 0.10, 8)
     end },
+
+  -- ---- MC3: CK3 스타일 인터랙티브 이벤트 체인 ----
+  { id="ck_cao_heir_dispute",
+    title = "조비와 조식의 후계 다툼",
+    category = "succession",
+    year = 217, month = 1, hist = 0, once = true,
+    who = { "caocao", "caopi", "caozhi" },
+    trigger = {
+      min_year = 210, max_year = 225,
+      player_fid = "cao",
+      alive = { "caocao", "caopi", "caozhi" },
+      relation = { a = "caopi", b = "caozhi", max = 0 },
+    },
+    mtth = { months = 18 },
+    weight = 120,
+    lines = {
+      { who = "caopi",  mood = "calm",     text = "대업은 법도와 절제로 지켜야 하옵니다. 세자 자리를 바로잡으소서." },
+      { who = "caozhi", mood = "romantic", text = "사람의 마음을 얻지 못한 법도가 어찌 천하를 품겠나이까." },
+    },
+    options = {
+      {
+        text = "장자 조비를 세자로 정한다",
+        tags = { "caution", "ambition" },
+        requirement = { min_trait = { axis = "caution", val = 5 }, min_gold = 100 },
+        effect = {
+          heir = "caopi",
+          gold = -100,
+          legitimacy = 4,
+          relations = {
+            { a = "caocao", b = "caopi",  delta = 15 },
+            { a = "caopi",  b = "caozhi", delta = -20 },
+          },
+        },
+        next = "ck_cao_heir_aftermath_pi",
+        next_delay = 0,
+      },
+      {
+        text = "재능을 중시해 조식을 총애한다",
+        tags = { "romantic", "benevolence" },
+        requirement = { min_trait = { axis = "romantic", val = 6 } },
+        effect = {
+          heir = "caozhi",
+          popularity = 4,
+          legitimacy = -3,
+          relations = {
+            { a = "caocao", b = "caozhi", delta = 15 },
+            { a = "caopi",  b = "caozhi", delta = -30 },
+          },
+        },
+        next = "ck_cao_heir_aftermath_zhi",
+        next_delay = 0,
+      },
+      {
+        text = "결정을 미루고 둘을 시험한다",
+        tags = { "caution" },
+        effect = {
+          legitimacy = -1,
+          relations = { { a = "caopi", b = "caozhi", delta = -8 } },
+        },
+      },
+    },
+  },
+  { id="ck_cao_heir_aftermath_pi",
+    title = "칠보시의 그림자",
+    category = "succession",
+    chain_only = true, once = true,
+    who = { "caopi", "caozhi" },
+    lines = {
+      { who = "caopi",  mood = "sharp", text = "아우여, 법도가 정해졌으니 이제는 시나 지으며 물러나 있거라." },
+      { who = "caozhi", mood = "sad",   text = "콩을 삶는데 콩대를 태우니, 어찌 이리 급히 몰아세우시는가..." },
+    },
+    options = {
+      {
+        text = "조식을 외지로 보내 분란을 막는다",
+        tags = { "caution" },
+        effect = { legitimacy = 3, relations = { { a = "caopi", b = "caozhi", delta = -10 } } },
+      },
+      {
+        text = "형제의 화해를 중재한다",
+        tags = { "benevolence" },
+        requirement = { min_trait = { axis = "benevolence", val = 6 } },
+        effect = { popularity = 3, relations = { { a = "caopi", b = "caozhi", delta = 15 } } },
+      },
+    },
+  },
+  { id="ck_cao_heir_aftermath_zhi",
+    title = "원로의 침묵",
+    category = "succession",
+    chain_only = true, once = true,
+    who = { "caocao", "caopi" },
+    lines = {
+      { who = "caopi",  mood = "cold",   text = "부친의 뜻을 거스를 순 없으나, 장자의 명분을 저버린 대가는 클 것입니다." },
+      { who = "caocao", mood = "solemn", text = "조정이 술렁이는구나. 더 큰 균열이 나기 전에 단속해야 한다." },
+    },
+    options = {
+      {
+        text = "조비에게 요직을 맡겨 달랜다",
+        tags = { "cunning", "caution" },
+        requirement = { min_gold = 150 },
+        effect = { gold = -150, relations = { { a = "caocao", b = "caopi", delta = 12 } } },
+      },
+      {
+        text = "군법으로 반발을 억누른다",
+        tags = { "ambition" },
+        effect = { legitimacy = 2, popularity = -5 },
+      },
+    },
+  },
+  { id="ck_yuan_brothers_rift",
+    title = "하북 후계 파벌의 반목",
+    category = "relation",
+    year = 200, month = 1, hist = 0, once = true,
+    who = { "yuanshao", "yuantan", "yuanshang" },
+    trigger = {
+      min_year = 195, max_year = 210,
+      player_fid = "yuan",
+      alive = { "yuanshao", "yuantan", "yuanshang" },
+      relation = { a = "yuantan", b = "yuanshang", max = -20 },
+    },
+    mtth = { months = 12 },
+    weight = 110,
+    lines = {
+      { who = "yuantan",   mood = "angry", text = "장자인 나를 젖혀 두고 막내 원상만 편애하시니 원통하옵니다!" },
+      { who = "yuanshang", mood = "proud", text = "형님께서 먼저 조정의 화합을 깨뜨리신 것 아닙니까." },
+    },
+    options = {
+      {
+        text = "장자 원담의 공을 인정한다",
+        tags = { "caution" },
+        effect = {
+          heir = "yuantan",
+          relations = {
+            { a = "yuanshao", b = "yuantan",   delta = 18 },
+            { a = "yuanshao", b = "yuanshang", delta = -15 },
+          },
+        },
+      },
+      {
+        text = "총애하는 원상을 밀어준다",
+        tags = { "ambition" },
+        effect = {
+          heir = "yuanshang",
+          relations = {
+            { a = "yuanshao", b = "yuanshang", delta = 15 },
+            { a = "yuanshao", b = "yuantan",   delta = -20 },
+          },
+        },
+      },
+    },
+  },
 }
 
 return EVENTS
