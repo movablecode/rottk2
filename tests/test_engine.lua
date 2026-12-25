@@ -158,4 +158,52 @@ for oid, cid in pairs(data.scenario.officers) do
 end
 print("roster integrity OK (" .. #data.officers .. " officers)")
 
+-- M7: 6-axis traits fixed anchors + range + seed determinism
+assert(data.traits and data.dialogues, "traits and dialogues modules loaded")
+local ts1 = E.new(data, nil, { seed = 20261225, player = "cao" })
+local ts2 = E.new(data, nil, { seed = 20261225, player = "cao" })
+local caocao_t = E.off(ts1, "caocao").traits
+local xushu_t  = E.off(ts1, "xushu").traits
+local zf_t     = E.off(ts1, "zhangfei").traits
+assert(caocao_t and caocao_t.ambition >= 10, "caocao ambition >= 10, got " .. tostring(caocao_t and caocao_t.ambition))
+assert(xushu_t and xushu_t.caution >= 10, "xushu caution >= 10, got " .. tostring(xushu_t and xushu_t.caution))
+assert(zf_t and zf_t.valour >= 11 and zf_t.caution <= 3, "zhangfei valour high / caution low")
+for i = 1, #ts1.officers do
+  local a, b = ts1.officers[i].traits, ts2.officers[i].traits
+  for _, ax in ipairs(data.traits.AXES) do
+    assert(a[ax] >= 1 and a[ax] <= 12, "trait out of 1..12: " .. ts1.officers[i].id .. "." .. ax)
+    assert(a[ax] == b[ax], "seed determinism broken: " .. ts1.officers[i].id .. "." .. ax)
+  end
+end
+print("M7 traits & determinism OK")
+
+-- M8: >=30 famous scenes, >=10 unique lines per famous character, no duplicate scene firing
+assert(#data.dialogues.SCENES >= 30, "expected >= 30 scenes, got " .. #data.dialogues.SCENES)
+for cid, cmap in pairs(data.dialogues.CHAR_LINES) do
+  local cnt = 0
+  for _, arr in pairs(cmap) do cnt = cnt + #arr end
+  assert(cnt >= 10, "expected >= 10 lines for " .. cid .. ", got " .. cnt)
+end
+local sc_a = E.check_scenes(ts1)
+assert(sc_a and sc_a.id, "check_scenes returned a scene")
+E.apply_dialogue_choice(ts1, sc_a, 1)
+assert(ts1.fired_scenes[sc_a.id] == true, "scene marked fired")
+local sc_b = E.check_scenes(ts1)
+assert(not sc_b or sc_b.id ~= sc_a.id, "scene must not repeat in same campaign")
+print("M8 dialogues & scenes OK (" .. #data.dialogues.SCENES .. " scenes)")
+
+-- M10: ROTK-3 style domestic delegation
+local del_r = E.command(ts1, { type = "delegate", city = "changyi", task = "farm", officer = "caocao", fid = "cao" })
+assert(del_r.ok, "delegate farm failed: " .. tostring(del_r.msg))
+print("M10 delegation OK")
+
+-- M11: Buildings, legitimacy, and CK-style relations
+assert(E.get_relation(ts1, "liubei", "guanyu") >= 80, "sworn brothers relation")
+assert(ts1.factions.cao.legitimacy == 60, "cao starting legitimacy 60")
+local ly_fid = ts1.cities.luoyang and ts1.cities.luoyang.fid
+assert(ly_fid and ts1.factions[ly_fid].legitimacy == 85, "luoyang holder legitimacy 85")
+local br = E.command(ts1, { type = "build", city = "changyi", building = "market", fid = "cao" })
+assert(br.ok and ts1.cities.changyi.buildings.market == true, "build market failed: " .. tostring(br.msg))
+print("M11 grand strategy OK")
+
 print("ALL TESTS PASS")

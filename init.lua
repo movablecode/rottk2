@@ -53,6 +53,8 @@ local function data()
       scenario = require("data.scenario189"),
       officers = officers,
       events = (function() local ok, t = pcall(require, "data.events"); return ok and t or {} end)(),
+      traits = (function() local ok, t = pcall(require, "data.traits"); return ok and t or nil end)(),
+      dialogues = (function() local ok, t = pcall(require, "data.dialogues"); return ok and t or nil end)(),
     }
   end
   return G.data
@@ -161,10 +163,13 @@ local LOGKIND = { war = WARN, event = GOLD, diplo = OKC, warn = WARN, info = WHI
 
 local function draw_common_head()
   local s = G.s
-  put(1, 1, BOLD .. fc(s.player_fid) .. "V ROTTK  " .. RESET .. fc(s.player_fid) .. s.factions[s.player_fid].name .. "세력" .. RESET)
+  local pf = s.factions[s.player_fid]
+  local leg = pf and pf.legitimacy or 60
+  put(1, 1, BOLD .. fc(s.player_fid) .. "V ROTTK  " .. RESET .. fc(s.player_fid) .. pf.name .. "세력" .. RESET)
   put(1, 28, DIM .. string.format("장수 %d명", #s.officers) .. RESET)
+  put(1, 42, GOLD .. string.format("정통 %d", leg) .. RESET)
   put(2, 1, GOLD .. string.format("%d년 %s", s.year, engine.SEASONS[math.floor((s.month - 1) / 3) + 1]) .. RESET
-      .. "  " .. WHITE .. "금" .. s.factions[s.player_fid].gold .. RESET)
+      .. "  " .. WHITE .. "금" .. pf.gold .. RESET)
   put(2, 34, WHITE .. "도시" .. #engine.cities_of(s, s.player_fid) .. RESET)
   put(2, 48, DIM .. "종료: Q" .. RESET)
 end
@@ -707,6 +712,85 @@ local function draw_inspect_px()
 end
 M.px_inspect = draw_inspect_px
 
+-- M9: Large-screen dialogue & choice event modal (px frame + 2 portraits, zero px.text Hangul)
+local function dialogue_geom(pw, ph, cols, rows)
+  local CW, CH = pw / cols, ph / rows
+  local pad_x = math.max(18, math.floor(pw * 0.04))
+  local pad_y = math.max(14, math.floor(ph * 0.05))
+  local bx, by = pad_x, pad_y
+  local bw, bh = pw - pad_x * 2, ph - pad_y * 2
+  local hh = math.max(24, math.floor(CH * 1.35))
+  local box_h = math.max(76, math.floor(CH * 4.2))
+  local box_y = by + bh - box_h - 6
+  local port_area_y = by + hh + 6
+  local port_area_h = math.max(80, box_y - port_area_y - 6)
+  local use_lg = (port_area_h >= 432 and bw >= 640)
+  local pw_card = use_lg and 288 or 144
+  local ph_card = use_lg and 432 or 216
+  local show_ports = (port_area_h >= 190 and bw >= 340)
+  local left_x = bx + 20
+  local right_x = bx + bw - pw_card - 20
+  local port_y = port_area_y + math.floor((port_area_h - ph_card) * 0.5)
+  local hdr_row = math.max(1, math.floor(by / CH) + 1)
+  local hdr_col = math.max(1, math.floor((bx + 16) / CW) + 1)
+  local text_row = math.min(rows - 3, math.max(hdr_row + 3, math.floor(box_y / CH) + 1))
+  local text_col = math.max(1, math.floor((bx + 16) / CW) + 1)
+  return {
+    CW = CW, CH = CH, bx = bx, by = by, bw = bw, bh = bh, hh = hh,
+    box_y = box_y, box_h = box_h, use_lg = use_lg, show_ports = show_ports,
+    pw_card = pw_card, ph_card = ph_card, left_x = left_x, right_x = right_x, port_y = port_y,
+    hdr_row = hdr_row, hdr_col = hdr_col, text_row = text_row, text_col = text_col,
+  }
+end
+
+local function draw_dialogue_px()
+  if not G.tab or not G.s or not G.s.pending_dialogue then return false end
+  local okpx, px = pcall(pyro.term.px, G.tab)
+  if not okpx or not px then return false end
+  local dlg = G.s.pending_dialogue
+  local ok = pcall(function()
+    px.clear()
+    local pw, ph = px.size()
+    G.last_pw, G.last_ph = pw, ph
+    local g = dialogue_geom(pw, ph, G.cols, G.rows)
+    -- Double gold frame (no opaque fill over cell text!)
+    pcall(px.round_rect, g.bx, g.by, g.bw, g.bh, 12, "#ffd400cc", 2)
+    pcall(px.round_rect, g.bx + 3, g.by + 3, g.bw - 6, g.bh - 6, 10, "#b89c58aa", 1.5)
+    -- Header divider
+    px.fill_rect(g.bx + 4, g.by + g.hh, g.bw - 8, 2, "#b89c58cc")
+    -- Dialogue box border
+    pcall(px.round_rect, g.bx + 10, g.box_y, g.bw - 20, g.box_h, 8, "#b89c58cc", 1.5)
+
+    -- Left & right 1:1 portraits (lg when room allows, else 144x216; placeholder box if missing)
+    local who = dlg.who or {}
+    local lines = dlg.lines or {}
+    local cur_line = lines[dlg.line_idx or 1] or {}
+    local active_who = cur_line.who or who[1]
+    if g.show_ports then
+      local left_id = who[1]
+      local right_id = who[2]
+      if left_id then
+        local hi = (active_who == left_id)
+        px.fill_rect(g.left_x - 2, g.port_y - 2, g.pw_card + 4, g.ph_card + 4, hi and "#ffd400cc" or "#5a564eaa")
+        px.fill_rect(g.left_x, g.port_y, g.pw_card, g.ph_card, "#1a1e28")
+        if not draw_portrait_card(px, left_id, g.left_x, g.port_y, g.pw_card, g.ph_card, hi and 1.0 or 0.65, g.use_lg) then
+          pcall(px.round_rect, g.left_x, g.port_y, g.pw_card, g.ph_card, 6, "#8b949e", 2)
+        end
+      end
+      if right_id then
+        local hi = (active_who == right_id)
+        px.fill_rect(g.right_x - 2, g.port_y - 2, g.pw_card + 4, g.ph_card + 4, hi and "#ffd400cc" or "#5a564eaa")
+        px.fill_rect(g.right_x, g.port_y, g.pw_card, g.ph_card, "#1a1e28")
+        if not draw_portrait_card(px, right_id, g.right_x, g.port_y, g.pw_card, g.ph_card, hi and 1.0 or 0.65, g.use_lg) then
+          pcall(px.round_rect, g.right_x, g.port_y, g.pw_card, g.ph_card, 6, "#8b949e", 2)
+        end
+      end
+    end
+  end)
+  return ok
+end
+M.px_dialogue = draw_dialogue_px
+
 -- pixel header divider + 1:1 portrait card for domestic / city screen (v0.8.3)
 -- Header/message/quit-confirm Hangul text stays exclusively on the cell layer.
 local function draw_city_px()
@@ -915,7 +999,14 @@ local function draw_inspect()
     put(g.header_row, g.header_col, BOLD .. GOLD .. clip((d.name or o.id) .. zi_str .. " — 장수 상세", max_hdr) .. RESET)
     put(g.info_row, g.info_col, fcol .. clip(string.format("%s세력 · %s · %s", fname, cname, status_str), max_info) .. RESET)
     put(g.info_row + 1, g.info_col, WHITE .. clip(string.format("나이 %s · 충성 %d · 공적 %d · %s", age_str, o.loyal or 0, o.xp or 0, wound_str), max_info) .. RESET)
-    put(g.info_row + 2, g.info_col, DIM .. clip(officer_profile(o, s), max_info) .. RESET)
+    local tr = o.traits
+    if tr then
+      local tr_str = string.format("야심%d 무용%d 책략%d 인덕%d 낭만%d 신중%d",
+        tr.ambition or 6, tr.valour or 6, tr.cunning or 6, tr.benevolence or 6, tr.romantic or 6, tr.caution or 6)
+      put(g.info_row + 2, g.info_col, GOLD .. clip(tr_str, max_info) .. RESET)
+    else
+      put(g.info_row + 2, g.info_col, DIM .. clip(officer_profile(o, s), max_info) .. RESET)
+    end
     local stats = {
       { label = "통솔", val = d.ldr or 0 },
       { label = "무력", val = d.war or 0 },
@@ -946,9 +1037,53 @@ local function draw_inspect()
   put(18, 4, DIM .. "[↑↓/jk] 이전·다음 장수   [ESC/Enter/클릭] 닫기   [Q] 종료" .. RESET)
 end
 
+local function draw_dialogue_cell()
+  local s = G.s
+  local dlg = s and s.pending_dialogue
+  if not dlg then return end
+  local pw = G.last_pw or (G.cols * 9)
+  local ph = G.last_ph or (G.rows * 20)
+  local g = dialogue_geom(pw, ph, G.cols, G.rows)
+  local max_w = math.max(18, G.cols - g.text_col - 2)
+  local hdr = string.format("[명장면 %d년] %s", dlg.year or s.year, dlg.title or "이벤트")
+  put(g.hdr_row, g.hdr_col, BOLD .. GOLD .. clip(hdr, max_w) .. RESET)
+
+  local lines = dlg.lines or {}
+  local idx = dlg.line_idx or 1
+  if idx < 1 then idx = 1 elseif idx > #lines then idx = #lines end
+  local ln = lines[idx] or {}
+  local spk = ln.who and find_officer(s, ln.who)
+  local spk_name = (spk and spk.def and spk.def.name) or ln.who or "나레이션"
+  local show_choices = (type(dlg.choices) == "table" and #dlg.choices > 0 and idx >= #lines)
+
+  put(g.text_row, g.text_col, BOLD .. GOLD .. clip(spk_name, 16) .. RESET .. DIM .. string.format(" (%d/%d)", idx, math.max(1, #lines)) .. RESET)
+  put(g.text_row + 1, g.text_col, WHITE .. clip(ln.text or "", max_w) .. RESET)
+
+  if show_choices then
+    local cidx = dlg.choice_idx or 1
+    for i = 1, math.min(#dlg.choices, 3) do
+      local ch = dlg.choices[i]
+      local mark = (i == cidx) and (GOLD .. "▸ ") or (DIM .. "  ")
+      put(g.text_row + 1 + i, g.text_col, mark .. clip(ch.text or "", max_w - 4) .. RESET)
+    end
+  else
+    put(g.text_row + 3, g.text_col, DIM .. "[Enter/Space] 다음   [Esc] 닫기" .. RESET)
+  end
+end
+
+local DEL_TASKS = {
+  { id = "farm", label = "농업 위임 (금150)" },
+  { id = "trade", label = "상업 위임 (금150)" },
+  { id = "recruit", label = "병영 위임 (금250)" },
+  { id = "fortify", label = "치안/축성 (금150)" },
+  { id = "search", label = "인재 수색 (무료)" },
+}
+local BLD_LIST = { "market", "hospital", "barracks", "shrine" }
+
 local function draw_play()
   if G.mode == "map" then draw_map(); return end
   if G.mode == "inspect" then draw_inspect(); return end
+  if G.mode == "dialogue" then draw_dialogue_cell(); return end
   local s = G.s
   draw_common_head()
 
@@ -1001,14 +1136,35 @@ local function draw_play()
     put(y, CMD_X, BOLD .. GOLD .. "명령" .. RESET); y = y + 1
     for _, h in ipairs({
       "↑↓/j k  도시 선택",
-      "r  징병        f  농림",
-      "c  상업        g  축성",
-      "a  공격        d  외교",
-      "t  턴 종료     w  병량 수송",
-      "m  전략 지도   i  장수 상세",
-      "S  저장   L  불러오기   Q  종료",
+      "r 징병  f 농림  c 상업  g 축성",
+      "a 공격  d 외교  t 턴 종료",
+      "p 위임  b 건물  e 명장면",
+      "m 지도  i 상세  w 수송",
+      "S 저장  L 불러오기  Q 종료",
     }) do put(y, CMD_X, WHITE .. h .. RESET); y = y + 1 end
     if G.msg ~= "" then put(y + 1, CMD_X, OKC .. clip(G.msg, 48) .. RESET) end
+  elseif G.mode == "delegate" then
+    put(y, CMD_X, BOLD .. GOLD .. "내정 위임 (1~5 업무, Enter)" .. RESET); y = y + 1
+    local t_idx = G.del_task or 1
+    for i, tk in ipairs(DEL_TASKS) do
+      put(y, CMD_X, (i == t_idx and (OKC .. "▸ ") or (DIM .. "  ")) .. i .. " " .. tk.label .. RESET); y = y + 1
+    end
+    local offs = G.det_offs or {}
+    local oi = math.max(1, math.min(math.max(1, #offs), G.del_off or 1))
+    local oo = offs[oi]
+    put(y + 1, CMD_X, WHITE .. "담당: " .. (oo and oo.def.name or "없음") .. " (↑↓)" .. RESET)
+    put(y + 2, CMD_X, DIM .. "Enter 위임  Esc 취소" .. RESET)
+  elseif G.mode == "build" then
+    local cid = G.sel_list and G.sel_list[G.sel]
+    local c = cid and s.cities[cid]
+    put(y, CMD_X, BOLD .. GOLD .. string.format("도시 건물 (개발P:%d)", c and (c.dev_pts or 0) or 0) .. RESET); y = y + 1
+    for i, bkey in ipairs(BLD_LIST) do
+      local built = c and c.buildings and c.buildings[bkey]
+      local lbl = engine.BUILDING_LABEL and engine.BUILDING_LABEL[bkey] or bkey
+      local cost = engine.BUILDING_COST and engine.BUILDING_COST[bkey] or 250
+      put(y, CMD_X, (built and OKC or WHITE) .. i .. " " .. lbl .. (built and " [완공]" or (" 금" .. cost)) .. RESET); y = y + 1
+    end
+    put(y + 1, CMD_X, DIM .. "1~4 건설  Esc 취소" .. RESET)
   elseif G.mode == "attack" then
     put(y, CMD_X, BOLD .. WARN .. "공격 목표 " .. data().cities[G.atk_from].name .. " →" .. RESET); y = y + 1
     for i = 1, math.min(#G.atk_list, 18) do
@@ -1127,7 +1283,10 @@ end
 local function end_turn()
   local s = G.s
   local t = engine.end_turn(s)
-  -- AI may have ended the game
+  if s.pending_dialogue then
+    G.mode = "dialogue"
+    return
+  end
   G.msg = t.year .. "년 " .. t.season
 end
 
@@ -1209,6 +1368,71 @@ local function on_key(k, c)
     return
   end
 
+  if G.mode == "dialogue" then
+    local dlg = s.pending_dialogue
+    if not dlg then G.mode = "play"; return end
+    local lines = dlg.lines or {}
+    local idx = dlg.line_idx or 1
+    local show_choices = (type(dlg.choices) == "table" and #dlg.choices > 0 and idx >= #lines)
+    if k == "esc" then
+      engine.apply_dialogue_choice(s, dlg, 1)
+      G.mode = "play"
+    elseif show_choices and (k == "up" or (k == "char" and c == "k")) then
+      dlg.choice_idx = math.max(1, (dlg.choice_idx or 1) - 1)
+    elseif show_choices and (k == "down" or (k == "char" and c == "j")) then
+      dlg.choice_idx = math.min(#dlg.choices, (dlg.choice_idx or 1) + 1)
+    elseif k == "enter" or (k == "char" and c == " ") then
+      if idx < #lines then
+        dlg.line_idx = idx + 1
+      else
+        engine.apply_dialogue_choice(s, dlg, dlg.choice_idx or 1)
+        G.mode = "play"
+      end
+    end
+    return
+  end
+
+  if G.mode == "delegate" then
+    local offs = G.det_offs or {}
+    if k == "esc" then G.mode = "play"; return end
+    if k == "up" or (k == "char" and c == "k") then
+      G.del_off = math.max(1, (G.del_off or 1) - 1)
+    elseif k == "down" or (k == "char" and c == "j") then
+      G.del_off = math.min(math.max(1, #offs), (G.del_off or 1) + 1)
+    elseif k == "char" and c >= "1" and c <= "5" then
+      G.del_task = tonumber(c)
+    elseif k == "enter" then
+      local cid = cur_cid()
+      local o = offs[G.del_off or 1]
+      local tk = DEL_TASKS[G.del_task or 1]
+      if cid and o and tk then
+        local r = engine.command(s, { type = "delegate", city = cid, task = tk.id, officer = o.id, fid = s.player_fid })
+        local m = r.msg or "위임 완료"
+        if r.speech then m = o.def.name .. ": \"" .. r.speech .. "\" (" .. m .. ")" end
+        G.mode = "play"
+        set_msg(m)
+      else
+        G.mode = "play"
+        set_msg("위임 가능한 장수가 없습니다")
+      end
+    end
+    return
+  end
+
+  if G.mode == "build" then
+    if k == "esc" then G.mode = "play"; return end
+    if k == "char" and c >= "1" and c <= "4" then
+      local cid = cur_cid()
+      local bkey = BLD_LIST[tonumber(c)]
+      if cid and bkey then
+        local r = engine.command(s, { type = "build", city = cid, building = bkey, fid = s.player_fid })
+        G.mode = "play"
+        set_msg(r.msg or "건설")
+      end
+    end
+    return
+  end
+
   if G.mode == "msg" then G.mode = "play"; G.msg = "" end
 
   if G.mode == "map" then
@@ -1283,6 +1507,23 @@ local function on_key(k, c)
         G.prev_mode = "play"; G.mode = "quit_confirm"
       elseif c == "d" then build_diplo()
       elseif c == "t" then end_turn()
+      elseif c == "p" or c == "P" then
+        G.del_task = G.del_task or 1
+        G.del_off = 1
+        G.mode = "delegate"
+      elseif c == "b" or c == "B" then
+        G.mode = "build"
+      elseif c == "e" or c == "E" then
+        local sc = engine.check_scenes(s)
+        if not sc and s.def and s.def.dialogues and s.def.dialogues.SCENES and #s.def.dialogues.SCENES > 0 then
+          local d0 = s.def.dialogues.SCENES[1]
+          s.pending_dialogue = {
+            id = d0.id, title = d0.title, year = d0.year or s.year,
+            who = d0.who, lines = d0.lines, choices = d0.choices, effects = d0.effects,
+            line_idx = 1, choice_idx = 1,
+          }
+        end
+        if s.pending_dialogue then G.mode = "dialogue" else set_msg("표시할 명장면이 없습니다") end
       elseif c == "S" then save_game()
       elseif c == "L" then load_game()
       elseif c == "w" then
@@ -1379,6 +1620,8 @@ local function px_after_flush()
     M.px_frame()
   elseif G.s and G.mode == "inspect" then
     M.px_inspect()
+  elseif G.s and G.mode == "dialogue" then
+    M.px_dialogue()
   elseif G.s then
     M.px_city_header()
   else

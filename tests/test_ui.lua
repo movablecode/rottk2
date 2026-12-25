@@ -94,11 +94,16 @@ key("w") -- declare war on first
 key("\27")
 print("ok: diplomacy")
 
--- 7. end turn several times
+-- 7. end turn several times (dismiss any auto-triggered famous scene dialogue)
+local saw_dlg = false
 for i = 1, 12 do
   if M.G.mode == "msg" then M.G.mode = "play" end
+  if M.G.mode == "dialogue" then saw_dlg = true; key("\27") end
   key("t")
 end
+if M.G.mode == "dialogue" then saw_dlg = true; key("\27") end
+assert(saw_dlg, "expected at least one famous scene dialogue in 12 turns")
+assert(M.G.s.year >= 191, "expected year advance, got " .. tostring(M.G.s.year))
 print("ok: 12 turns -> year=" .. M.G.s.year .. " cities=" .. #require("engine").cities_of(M.G.s, "cao"))
 
 -- 7b. strategic map (M2)
@@ -168,6 +173,7 @@ print("ok: resize + mouse redraw")
 -- 11. many frames for escapes/purity
 for i = 1, 50 do key("j") end
 key("t"); if M.G.mode == "msg" then M.G.mode = "play" end
+if M.G.mode == "dialogue" then key("\27") end
 print("ok: frame loop stable")
 
 -- 11b. quit confirm yes closes tab

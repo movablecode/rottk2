@@ -41,11 +41,13 @@ local function merge_officers(base, ext)
   return out
 end
 
--- readfile: function(path)->string. Returns {cities, scenarios, officers, events}.
+-- readfile: function(path)->string. Returns {cities, scenarios, officers, events, traits, dialogues}.
 function M.load_data(readfile, root)
   root = (root or ""):gsub("/$", "")
   local base_off = load_via(readfile, root .. "/data/officers.lua")
   local ok_ext, ext_off = pcall(load_via, readfile, root .. "/data/officers_ext.lua")
+  local ok_tr, traits_mod = pcall(load_via, readfile, root .. "/data/traits.lua")
+  local ok_dg, dlg_mod = pcall(load_via, readfile, root .. "/data/dialogues.lua")
   return {
     cities = load_via(readfile, root .. "/data/cities.lua"),
     scenario = load_via(readfile, root .. "/data/scenario189.lua"),
@@ -54,6 +56,8 @@ function M.load_data(readfile, root)
       local ok, t = pcall(load_via, readfile, root .. "/data/events.lua")
       return ok and t or {}
     end)(),
+    traits = ok_tr and traits_mod or nil,
+    dialogues = ok_dg and dlg_mod or nil,
   }
 end
 
@@ -92,6 +96,39 @@ function M.best(s, cid, stat)
   return b
 end
 
+local function rel_key(a, b)
+  if a < b then return a .. "|" .. b end
+  return b .. "|" .. a
+end
+
+function M.get_relation(s, a, b)
+  if not s or not s.relations or not a or not b or a == b then return 0 end
+  return s.relations[rel_key(a, b)] or 0
+end
+
+function M.add_relation(s, a, b, delta)
+  if not s or not a or not b or a == b then return 0 end
+  s.relations = s.relations or {}
+  local k = rel_key(a, b)
+  local v = math.max(-100, math.min(100, (s.relations[k] or 0) + (delta or 0)))
+  s.relations[k] = v
+  return v
+end
+
+function M.relation_label(val)
+  if val >= 60 then return "의형제·연모"
+  elseif val >= 30 then return "우호"
+  elseif val >= 10 then return "경외"
+  elseif val <= -50 then return "숙적"
+  elseif val <= -20 then return "라이벌"
+  else return "보통" end
+end
+
+local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300 }
+local BUILDING_LABEL = { market = "시장", hospital = "병원", barracks = "병영", shrine = "제례각" }
+M.BUILDING_COST = BUILDING_COST
+M.BUILDING_LABEL = BUILDING_LABEL
+
 function M.new(data, scenario_id, opts)
   opts = opts or {}
   local sc = data.scenario
@@ -99,7 +136,7 @@ function M.new(data, scenario_id, opts)
 
   DEF = data
   local s = {
-    version = 1,
+    version = 2,
     seed = opts.seed or 0x1234567,
     rng_state = opts.seed or 0x1234567,
     year = sc.year, month = sc.month, turn = 1,
@@ -107,7 +144,8 @@ function M.new(data, scenario_id, opts)
     player_fid = opts.player or sc.player_default,
     def = data,
     factions = {}, cities = {}, officers = {},
-    log = {}, fired_events = {}, action_points = {},
+    log = {}, fired_events = {}, fired_scenes = {},
+    pending_dialogue = nil, relations = {}, action_points = {},
   }
 
   for cid, owner in pairs(sc.cities) do
@@ -117,6 +155,8 @@ function M.new(data, scenario_id, opts)
       farm = d.farm, trade = d.trade, defi = d.defi,
       troops = sc.troops[cid] or 3000,
       morale = 80, used = false,
+      dev_pts = 20,
+      buildings = { market = false, hospital = false, barracks = false, shrine = false },
     }
   end
   -- symmetrize adjacency
@@ -130,18 +170,23 @@ function M.new(data, scenario_id, opts)
   end
 
   for fid, f in pairs(sc.factions) do
+    local has_emperor = (sc.cities.luoyang == fid)
     s.factions[fid] = {
       id = fid, name = f.name, ruler = f.ruler, color = f.color,
       ai = f.ai, gold = sc.gold[fid] or 2000, cap = f.capital,
+      legitimacy = has_emperor and 85 or 60,
       wars = {}, allies = {}, wear = 0,
     }
   end
 
+  local tmod = data.traits
   for _, o in ipairs(data.officers) do
     local home = sc.officers[o.id]
+    local tr = (tmod and tmod.generate) and tmod.generate(o, s.seed) or nil
     s.officers[#s.officers+1] = {
       id = o.id, fid = home and sc.cities[home] or nil, city = home,
       loyal = home and 88 or 60, status = "alive",
+      traits = tr,
       def = o,
     }
   end
@@ -149,6 +194,16 @@ function M.new(data, scenario_id, opts)
   for _, o in ipairs(s.officers) do
     if o.city and not s.cities[o.city] then o.city = nil; o.fid = nil; o.loyal = 60 end
   end
+
+  -- Seed iconic CK-style starting relationships
+  M.add_relation(s, "liubei", "guanyu", 85)
+  M.add_relation(s, "liubei", "zhangfei", 85)
+  M.add_relation(s, "guanyu", "zhangfei", 80)
+  M.add_relation(s, "caocao", "liubei", -25)
+  M.add_relation(s, "zhugeliang", "simayi", -45)
+  M.add_relation(s, "zhouyu", "zhugeliang", -20)
+  M.add_relation(s, "sunce", "zhouyu", 80)
+  M.add_relation(s, "lubu", "dongzhuo", -30)
 
   log(s, string.format("%s 시나리오 시작 · 플레이어 세력: %s", sc.title, s.factions[s.player_fid] and s.factions[s.player_fid].name or "?"), "event")
   return s
@@ -292,16 +347,22 @@ function M.battle(s, from, to, lead)
     if not o or o.city ~= from then return err("그 장수는 출병 도시에 없습니다") end
   end
 
-  local ldr = lead and off(s, lead).def or nil
+  local ldr_obj = lead and off(s, lead) or nil
+  local ldr = ldr_obj and ldr_obj.def or nil
   local gen = M.best(s, to, "ldr"); local genw = M.best(s, to, "war")
   local dstat = gen and ((gen.def.ldr * 0.55 + gen.def.war * 0.45)) or 45
   if genw and genw.def.war > gen.def.war then dstat = (dstat + genw.def.war) / 2 end
 
   local season = SEASONS[math.floor((s.month - 1) / 3) + 1]
+  -- M7 trait modifiers: high valour -> first-strike attack bonus; high cunning -> defense insight
+  local atk_tr = ldr_obj and ldr_obj.traits
+  local def_tr = gen and gen.traits
+  local valour_mult = atk_tr and (1 + ((atk_tr.valour or 6) - 6) * 0.015) or 1.0
+  local cunning_def_mult = def_tr and (1 + ((def_tr.cunning or 6) - 6) * 0.012) or 1.0
   local a_str = A.troops * (0.55 + ((ldr and (ldr.war*0.5+ldr.ldr*0.5)) or dstat)/125)
-                * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35)
+                * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35) * valour_mult
   local d_str = B.troops * (0.50 + dstat/135)
-                * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35)
+                * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35) * cunning_def_mult
   if season == "겨울" then a_str = a_str * 0.92 end
   if season == "여름" then a_str = a_str * 0.95 end
 
@@ -453,15 +514,111 @@ function M.command(s, cmd)
     f.gold = f.gold - 300; o.loyal = math.min(100, o.loyal + 18)
     return ok("포상 — 충성+18")
 
+  elseif t == "delegate" then
+    -- M10: ROTK-3 style domestic delegation with officer trait & dialogue response
+    local c = s.cities[cmd.city]
+    if not c or c.fid ~= fid then return err("내 영토 아님") end
+    if c.used and fid == s.player_fid then return err("도시는 이미 행동함") end
+    local o = cmd.officer and off(s, cmd.officer)
+    if not o or o.fid ~= fid or o.status ~= "alive" then return err("담당 장수를 선택하세요") end
+    local task = cmd.task or "farm"
+    local dmod = s.def and s.def.dialogues
+    local speech = dmod and dmod.pick_line and dmod.pick_line(o.id, task, function() return rnd(s) end, o.traits) or nil
+    local tr = o.traits or {}
+    local res_tbl
+    if task == "farm" then
+      if f.gold < 150 then return err("금 부족(150)") end
+      local gain = (4 + (o.def.pol or 45) / 20 + (tr.benevolence or 6) * 0.25) * (1.15 - c.farm / 130)
+      c.farm = math.min(100, c.farm + gain)
+      f.gold = f.gold - 150; c.used = true; o.loyal = math.min(100, o.loyal + 2)
+      res_tbl = ok(string.format("%s 농업 위임 → +%.1f (현재 %d)", o.def.name, gain, math.floor(c.farm)))
+    elseif task == "trade" then
+      if f.gold < 150 then return err("금 부족(150)") end
+      local gain = (4 + (o.def.int or 45) / 20 + (tr.cunning or 6) * 0.25) * (1.15 - c.trade / 130)
+      c.trade = math.min(100, c.trade + gain)
+      f.gold = f.gold - 150; c.used = true; o.loyal = math.min(100, o.loyal + 2)
+      res_tbl = ok(string.format("%s 상업 위임 → +%.1f (현재 %d)", o.def.name, gain, math.floor(c.trade)))
+    elseif task == "fortify" then
+      if f.gold < 150 then return err("금 부족(150)") end
+      local gain = (4 + (o.def.ldr or 45) / 20 + (tr.caution or 6) * 0.25) * (1.15 - c.defi / 130)
+      c.defi = math.min(100, c.defi + gain)
+      f.gold = f.gold - 150; c.used = true; o.loyal = math.min(100, o.loyal + 2)
+      res_tbl = ok(string.format("%s 치안/축성 위임 → +%.1f (현재 %d)", o.def.name, gain, math.floor(c.defi)))
+    elseif task == "recruit" then
+      if f.gold < 250 then return err("금 부족(250)") end
+      local b_mult = (c.buildings and c.buildings.barracks) and 1.15 or 1.0
+      local leg_mult = 0.85 + ((f.legitimacy or 60) / 100) * 0.30
+      local add = math.floor((300 + (o.def.chr or 50) * 4 + (tr.valour or 6) * 18 + ri(s, 0, 120)) * b_mult * leg_mult)
+      local cap = DEF.cities[cmd.city].pop * 500
+      c.troops = math.min(cap, c.troops + add)
+      f.gold = f.gold - 250; c.used = true
+      res_tbl = ok(string.format("%s 병영 위임 → 징병 +%d", o.def.name, add))
+    elseif task == "search" then
+      c.used = true
+      local pool = {}
+      for _, cand in ipairs(s.officers) do
+        if cand.status == "alive" and not cand.fid then pool[#pool + 1] = cand end
+      end
+      local chance = 0.22 + (o.def.chr or 50) / 300 + ((f.legitimacy or 60) / 400) + ((tr.romantic or 6) * 0.01)
+      if #pool > 0 and rnd(s) < chance then
+        local found = pick(s, pool)
+        found.fid = fid; found.city = cmd.city; found.loyal = 68
+        log(s, string.format("%s, %s를 등용!", o.def.name, found.def.name), "event")
+        res_tbl = ok(string.format("인재 수색 성공! %s 등용", found.def.name))
+      else
+        res_tbl = ok(string.format("%s 인재 수색 완료 (발견 없음)", o.def.name))
+      end
+    else
+      return err("알 수 없는 위임 업무: " .. tostring(task))
+    end
+    res_tbl.speech = speech
+    res_tbl.officer = o.id
+    if speech then
+      log(s, string.format("%s: \"%s\"", o.def.name, speech), "info")
+    end
+    return res_tbl
+
+  elseif t == "build" then
+    -- M11: EU4/Victoria-style city building tree
+    local c = s.cities[cmd.city]
+    if not c or c.fid ~= fid then return err("내 영토 아님") end
+    local bkey = cmd.building
+    local cost = BUILDING_COST[bkey]
+    if not cost then return err("알 수 없는 건물: " .. tostring(bkey)) end
+    c.buildings = c.buildings or {}
+    if c.buildings[bkey] then return err(BUILDING_LABEL[bkey] .. " 이미 건설됨") end
+    if f.gold < cost then return err(string.format("금 부족(%d)", cost)) end
+    if (c.dev_pts or 0) < 10 then return err("개발 포인트 부족(10)") end
+    f.gold = f.gold - cost
+    c.dev_pts = c.dev_pts - 10
+    c.buildings[bkey] = true
+    if bkey == "shrine" then
+      f.legitimacy = math.min(100, (f.legitimacy or 60) + 4)
+    end
+    log(s, string.format("%s에 %s 건설", DEF.cities[cmd.city].name, BUILDING_LABEL[bkey]), "event")
+    return ok(BUILDING_LABEL[bkey] .. " 건설 완료")
+
   elseif t == "fate" then   -- captive fate: recruit / release / execute
     local o = off(s, cmd.officer)
     if not o or o.status ~= "captive" or o.captor ~= fid then return err("포로가 아님") end
     if cmd.fate == "recruit" then
       local ruler = off(s, f.ruler)
-      if rnd(s) < (ruler and ruler.def.chr or 60)/100 + 0.15 then
+      local ben = (ruler and ruler.traits and ruler.traits.benevolence) or 6
+      local rel = ruler and M.get_relation(s, ruler.id, o.id) or 0
+      local leg = f.legitimacy or 60
+      local chance = (ruler and ruler.def.chr or 60)/120 + (ben - 6)*0.03 + (leg - 60)*0.004 + (rel / 250) + 0.12
+      if rnd(s) < chance then
         o.status = "alive"; o.fid = fid; o.captor = nil; o.loyal = 62; o.city = f.cap
+        if ruler then M.add_relation(s, ruler.id, o.id, 15) end
         log(s, o.def.name .. " 등용", "event")
         return ok("등용 성공")
+      end
+      -- M11: High ambition / low benevolence captive may flee or die on rejection
+      local oa = (o.traits and o.traits.ambition) or 6
+      if oa >= 10 and rnd(s) < 0.25 then
+        o.status = "dead"; o.captor = nil
+        log(s, o.def.name .. ", 절개를 지켜 자결", "warn")
+        return err("등용 거절 — 자결")
       end
       return err("등용 거절")
     elseif cmd.fate == "release" then
@@ -550,6 +707,23 @@ local function ai_one(s, fid)
       end
     end
   end
+  -- M11 AI: invest dev points in buildings when rich
+  for _, c in ipairs(mine) do
+    if f.gold > 1400 and (c.dev_pts or 0) >= 10 and c.buildings then
+      for _, bkey in ipairs({ "market", "barracks", "hospital", "shrine" }) do
+        if not c.buildings[bkey] and f.gold >= BUILDING_COST[bkey] + 600 then
+          M.command(s, { type = "build", city = c.id, building = bkey, fid = fid })
+          break
+        end
+      end
+    end
+  end
+  -- M11 AI: handle captives
+  for _, o in ipairs(s.officers) do
+    if o.status == "captive" and o.captor == fid then
+      M.command(s, { type = "fate", officer = o.id, fate = (rnd(s) < 0.75) and "recruit" or "release", fid = fid })
+    end
+  end
   -- loyalty rescue
   for _, o in ipairs(s.officers) do
     if o.status == "alive" and o.fid == fid and o.loyal < 45 and f.gold >= 300 then
@@ -574,14 +748,22 @@ local function economy(s)
   for fid, f in pairs(s.factions) do
     if not f.dead then
       local inc, upk = 0, 0
+      local has_shrine = false
       for _, c in ipairs(M.cities_of(s, fid)) do
         local d = DEF.cities[c.id]
         local m = season_of(s.month)
         local mult = m == "가을" and 1.15 or m == "겨울" and 0.85 or 1.0
-        inc = inc + (c.farm*2.6 + c.trade*3.0 + d.pop*0.4) * mult * (0.9 + c.morale/300)
+        local blds = c.buildings or {}
+        local mkt_bonus = blds.market and 35 or 0
+        inc = inc + (c.farm*2.6 + c.trade*3.0 + d.pop*0.4) * mult * (0.9 + c.morale/300) + mkt_bonus
         upk = upk + c.troops * 0.006
-        c.morale = math.min(100, c.morale + 1)
+        c.morale = math.min(100, c.morale + 1 + (blds.hospital and 2 or 0) + (blds.shrine and 1 or 0))
+        c.dev_pts = math.min(200, (c.dev_pts or 0) + 4)
+        if blds.shrine then has_shrine = true end
       end
+      -- M11 legitimacy drift: Luoyang (Emperor) or Shrine boosts legitimacy
+      local emp_bonus = (s.cities.luoyang and s.cities.luoyang.fid == fid) and 1 or 0
+      f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + emp_bonus + (has_shrine and 1 or 0)))
       f.gold = math.floor(f.gold + inc - upk)
       if f.gold < 0 then
         for _, c in ipairs(M.cities_of(s, fid)) do
@@ -600,10 +782,23 @@ local function loyalty_tick(s)
     if o.status == "alive" and o.fid then
       local f = s.factions[o.fid]
       local ruler = f and off(s, f.ruler)
+      local ruler_ben = (ruler and ruler.traits and ruler.traits.benevolence) or 6
+      local ruler_amb = (ruler and ruler.traits and ruler.traits.ambition) or 6
+      local o_amb = (o.traits and o.traits.ambition) or 6
+      local o_cau = (o.traits and o.traits.caution) or 6
       local drift = ri(s, -2, 1) + (ruler and math.floor((ruler.def.chr - 60)/25) or 0)
+      -- M7 trait effect: ambitious vassal under high-ambition/low-benevolence ruler drifts down
+      if ruler_amb >= 10 and ruler_ben <= 5 and o_amb >= 8 then
+        drift = drift - 1
+      elseif ruler_ben >= 10 then
+        drift = drift + 1
+      end
       if s.player_fid == o.fid then drift = drift + 1 end
       o.loyal = math.max(10, math.min(100, o.loyal + drift))
-      if o.loyal <= 35 and rnd(s) < 0.3 then
+      -- M7 trait effect: high caution resists impulsive defection
+      local defect_p = 0.30 - ((o_cau - 6) * 0.03)
+      if defect_p < 0.08 then defect_p = 0.08 end
+      if o.loyal <= 35 and rnd(s) < defect_p then
         local best_fid
         for fid2, f2 in pairs(s.factions) do
           if fid2 ~= o.fid and not f2.dead and (not best_fid or f2.gold > s.factions[best_fid].gold) then best_fid = fid2 end
@@ -677,6 +872,79 @@ function M.events_apply(s)
   end
 end
 
+-- M8: Check dialogue scenes once per turn (no duplicate firing per campaign)
+function M.check_scenes(s)
+  local dmod = s.def and s.def.dialogues
+  if not dmod or not dmod.SCENES then return nil end
+  s.fired_scenes = s.fired_scenes or {}
+  if s.pending_dialogue then return s.pending_dialogue end
+  for _, sc in ipairs(dmod.SCENES) do
+    if not s.fired_scenes[sc.id] then
+      local cond = sc.cond or {}
+      local min_y = cond.min_year or sc.year or 184
+      local max_y = cond.max_year or 280
+      if s.year >= min_y and s.year <= max_y then
+        s.fired_scenes[sc.id] = true
+        s.pending_dialogue = {
+          id = sc.id,
+          title = sc.title,
+          year = sc.year or s.year,
+          who = sc.who,
+          lines = sc.lines,
+          choices = sc.choices,
+          effects = sc.effects,
+          line_idx = 1,
+          choice_idx = 1,
+        }
+        return s.pending_dialogue
+      end
+    end
+  end
+  return nil
+end
+
+function M.apply_dialogue_choice(s, scene, choice_idx)
+  if not scene then return end
+  local eff = nil
+  if scene.choices and scene.choices[choice_idx] then
+    eff = scene.choices[choice_idx].effect
+  elseif scene.effects then
+    eff = scene.effects
+  end
+  if type(eff) ~= "table" then return end
+  local f = s.factions[s.player_fid]
+  if not f or f.dead then return end
+  if eff.gold then f.gold = math.max(0, f.gold + eff.gold) end
+  if eff.legitimacy then f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + eff.legitimacy)) end
+  local cities = M.cities_of(s, s.player_fid)
+  local c = cities[1]
+  if c then
+    if eff.troops then c.troops = math.max(100, c.troops + eff.troops) end
+    if eff.morale then c.morale = math.max(10, math.min(100, c.morale + eff.morale)) end
+    if eff.farm then c.farm = math.max(1, math.min(100, c.farm + eff.farm)) end
+    if eff.trade then c.trade = math.max(1, math.min(100, c.trade + eff.trade)) end
+    if eff.defi then c.defi = math.max(1, math.min(100, c.defi + eff.defi)) end
+  end
+  if eff.loyal then
+    for _, o in ipairs(s.officers) do
+      if o.status == "alive" and o.fid == s.player_fid then
+        o.loyal = math.max(10, math.min(100, o.loyal + eff.loyal))
+      end
+    end
+  end
+  -- Apply small trait nudge to faction ruler if present
+  local ruler = f.ruler and off(s, f.ruler)
+  if ruler and ruler.traits then
+    for _, ax in ipairs({ "ambition", "valour", "cunning", "benevolence", "romantic", "caution" }) do
+      if eff[ax] then
+        ruler.traits[ax] = math.max(1, math.min(12, (ruler.traits[ax] or 6) + eff[ax]))
+      end
+    end
+  end
+  log(s, string.format("[명장면] %s", scene.title or "?"), "event")
+  s.pending_dialogue = nil
+end
+
 function M.end_turn(s)
   -- clear player used flags handled in economy; AI acts first for fairness on same tick
   for fid in pairs(s.factions) do
@@ -691,6 +959,7 @@ function M.end_turn(s)
   loyalty_tick(s)
   deaths_tick(s)
   wanderer_tick(s)
+  M.check_scenes(s)
   -- player win/lose check
   local mine = #M.cities_of(s, s.player_fid)
   local rest = 0
