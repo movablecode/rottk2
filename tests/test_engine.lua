@@ -177,16 +177,16 @@ for i = 1, #ts1.officers do
 end
 print("M7 traits & determinism OK")
 
--- M8/v0.9.2: >=60 famous scenes, >=30 famous characters with >=8 lines each, no duplicate scene firing
-assert(#data.dialogues.SCENES >= 60, "expected >= 60 scenes, got " .. #data.dialogues.SCENES)
+-- M8/v0.9.3: >=90 famous scenes, >=40 famous characters with >=10 lines each, no duplicate scene firing
+assert(#data.dialogues.SCENES >= 90, "expected >= 90 scenes, got " .. #data.dialogues.SCENES)
 local famous_char_cnt = 0
 for cid, cmap in pairs(data.dialogues.CHAR_LINES) do
   famous_char_cnt = famous_char_cnt + 1
   local cnt = 0
   for _, arr in pairs(cmap) do cnt = cnt + #arr end
-  assert(cnt >= 8, "expected >= 8 lines for " .. cid .. ", got " .. cnt)
+  assert(cnt >= 10, "expected >= 10 lines for " .. cid .. ", got " .. cnt)
 end
-assert(famous_char_cnt >= 30, "expected >= 30 famous officers, got " .. famous_char_cnt)
+assert(famous_char_cnt >= 40, "expected >= 40 famous officers, got " .. famous_char_cnt)
 local sc_a = E.check_scenes(ts1)
 assert(sc_a and sc_a.id, "check_scenes returned a scene")
 E.apply_dialogue_choice(ts1, sc_a, 1)
@@ -207,6 +207,10 @@ local ly_fid = ts1.cities.luoyang and ts1.cities.luoyang.fid
 assert(ly_fid and ts1.factions[ly_fid].legitimacy == 85, "luoyang holder legitimacy 85")
 local br = E.command(ts1, { type = "build", city = "changyi", building = "market", fid = "cao" })
 assert(br.ok and ts1.cities.changyi.buildings.market == true, "build market failed: " .. tostring(br.msg))
+local br2 = E.command(ts1, { type = "build", city = "changyi", building = "civil", fid = "cao" })
+assert(br2.ok and ts1.cities.changyi.buildings.civil == true, "build civil failed: " .. tostring(br2.msg))
+assert(E.city_dev_level(ts1.cities.changyi) >= 1, "city_dev_level >= 1")
+assert(E.city_relation_mult(ts1, "changyi", "caocao") >= 0.94, "city_relation_mult sane")
 print("M11 grand strategy OK")
 
 print("ALL TESTS PASS")

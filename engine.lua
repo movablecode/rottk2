@@ -124,10 +124,40 @@ function M.relation_label(val)
   else return "보통" end
 end
 
-local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300 }
-local BUILDING_LABEL = { market = "시장", hospital = "병원", barracks = "병영", shrine = "제례각" }
+local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300, civil = 260 }
+local BUILDING_LABEL = { market = "시장", hospital = "병원", barracks = "병영", shrine = "제례각", civil = "토목" }
 M.BUILDING_COST = BUILDING_COST
 M.BUILDING_LABEL = BUILDING_LABEL
+
+-- EU4-style city development level (1..10)
+function M.city_dev_level(c)
+  if not c then return 1 end
+  local bcnt = 0
+  if type(c.buildings) == "table" then
+    for _, v in pairs(c.buildings) do if v then bcnt = bcnt + 1 end end
+  end
+  local score = ((c.farm or 0) + (c.trade or 0) + (c.defi or 0)) / 30 + bcnt * 0.6
+  local lvl = math.floor(score)
+  if lvl < 1 then return 1 elseif lvl > 10 then return 10 end
+  return lvl
+end
+
+-- CK-style relation cooperation multiplier among stationed allies in a city
+local function city_relation_mult(s, cid, focal_id)
+  if not s or not cid or not focal_id then return 1.0 end
+  local bonus = 0
+  for _, o in ipairs(M.officers_of(s, cid)) do
+    if o.id ~= focal_id then
+      local rel = M.get_relation(s, focal_id, o.id)
+      if rel >= 60 then bonus = bonus + 0.04
+      elseif rel >= 30 then bonus = bonus + 0.02
+      elseif rel <= -40 then bonus = bonus - 0.03 end
+    end
+  end
+  if bonus > 0.12 then bonus = 0.12 elseif bonus < -0.06 then bonus = -0.06 end
+  return 1.0 + bonus
+end
+M.city_relation_mult = city_relation_mult
 
 function M.new(data, scenario_id, opts)
   opts = opts or {}
@@ -354,15 +384,17 @@ function M.battle(s, from, to, lead)
   if genw and genw.def.war > gen.def.war then dstat = (dstat + genw.def.war) / 2 end
 
   local season = SEASONS[math.floor((s.month - 1) / 3) + 1]
-  -- M7 trait modifiers: high valour -> first-strike attack bonus; high cunning -> defense insight
+  -- M7/v0.9.3 trait & CK relation modifiers
   local atk_tr = ldr_obj and ldr_obj.traits
   local def_tr = gen and gen.traits
   local valour_mult = atk_tr and (1 + ((atk_tr.valour or 6) - 6) * 0.015) or 1.0
   local cunning_def_mult = def_tr and (1 + ((def_tr.cunning or 6) - 6) * 0.012) or 1.0
+  local atk_rel_mult = lead and city_relation_mult(s, from, lead) or 1.0
+  local def_rel_mult = gen and city_relation_mult(s, to, gen.id) or 1.0
   local a_str = A.troops * (0.55 + ((ldr and (ldr.war*0.5+ldr.ldr*0.5)) or dstat)/125)
-                * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35) * valour_mult
+                * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35) * valour_mult * atk_rel_mult
   local d_str = B.troops * (0.50 + dstat/135)
-                * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35) * cunning_def_mult
+                * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35) * cunning_def_mult * def_rel_mult
   if season == "겨울" then a_str = a_str * 0.92 end
   if season == "여름" then a_str = a_str * 0.95 end
 
@@ -526,22 +558,23 @@ function M.command(s, cmd)
     local season_cur = SEASONS[math.floor((s.month - 1) / 3) + 1]
     local speech = dmod and dmod.pick_line and dmod.pick_line(o.id, task, function() return rnd(s) end, o.traits, { season = season_cur, at_war = (f.wars and next(f.wars) ~= nil) }) or nil
     local tr = o.traits or {}
+    local rel_mult = city_relation_mult(s, cmd.city, o.id)
     local res_tbl
     if task == "farm" then
       if f.gold < 150 then return err("금 부족(150)") end
-      local gain = (4 + (o.def.pol or 45) / 20 + (tr.benevolence or 6) * 0.25) * (1.15 - c.farm / 130)
+      local gain = (4 + (o.def.pol or 45) / 20 + (tr.benevolence or 6) * 0.25) * (1.15 - c.farm / 130) * rel_mult
       c.farm = math.min(100, c.farm + gain)
       f.gold = f.gold - 150; c.used = true; o.loyal = math.min(100, o.loyal + 2)
       res_tbl = ok(string.format("%s 농업 위임 → +%.1f (현재 %d)", o.def.name, gain, math.floor(c.farm)))
     elseif task == "trade" then
       if f.gold < 150 then return err("금 부족(150)") end
-      local gain = (4 + (o.def.int or 45) / 20 + (tr.cunning or 6) * 0.25) * (1.15 - c.trade / 130)
+      local gain = (4 + (o.def.int or 45) / 20 + (tr.cunning or 6) * 0.25) * (1.15 - c.trade / 130) * rel_mult
       c.trade = math.min(100, c.trade + gain)
       f.gold = f.gold - 150; c.used = true; o.loyal = math.min(100, o.loyal + 2)
       res_tbl = ok(string.format("%s 상업 위임 → +%.1f (현재 %d)", o.def.name, gain, math.floor(c.trade)))
     elseif task == "fortify" then
       if f.gold < 150 then return err("금 부족(150)") end
-      local gain = (4 + (o.def.ldr or 45) / 20 + (tr.caution or 6) * 0.25) * (1.15 - c.defi / 130)
+      local gain = (4 + (o.def.ldr or 45) / 20 + (tr.caution or 6) * 0.25) * (1.15 - c.defi / 130) * rel_mult
       c.defi = math.min(100, c.defi + gain)
       f.gold = f.gold - 150; c.used = true; o.loyal = math.min(100, o.loyal + 2)
       res_tbl = ok(string.format("%s 치안/축성 위임 → +%.1f (현재 %d)", o.def.name, gain, math.floor(c.defi)))
@@ -595,6 +628,10 @@ function M.command(s, cmd)
     c.buildings[bkey] = true
     if bkey == "shrine" then
       f.legitimacy = math.min(100, (f.legitimacy or 60) + 4)
+    elseif bkey == "civil" then
+      c.farm = math.min(100, c.farm + 6)
+      c.trade = math.min(100, c.trade + 6)
+      c.defi = math.min(100, c.defi + 6)
     end
     log(s, string.format("%s에 %s 건설", DEF.cities[cmd.city].name, BUILDING_LABEL[bkey]), "event")
     return ok(BUILDING_LABEL[bkey] .. " 건설 완료")
@@ -611,8 +648,11 @@ function M.command(s, cmd)
       if rnd(s) < chance then
         o.status = "alive"; o.fid = fid; o.captor = nil; o.loyal = 62; o.city = f.cap
         if ruler then M.add_relation(s, ruler.id, o.id, 15) end
-        log(s, o.def.name .. " 등용", "event")
-        return ok("등용 성공")
+        local line = (ben >= 9) and "주공의 인덕에 감복하여 칼을 바치겠습니다!" or "승패는 병가지상사이니 이제 주공을 따르겠소."
+        log(s, string.format("%s 등용 — \"%s\"", o.def.name, line), "event")
+        local r = ok("등용 성공 — " .. line)
+        r.persuade_line = line
+        return r
       end
       -- M11: High ambition / low benevolence captive may flee or die on rejection
       local oa = (o.traits and o.traits.ambition) or 6
@@ -621,7 +661,9 @@ function M.command(s, cmd)
         log(s, o.def.name .. ", 절개를 지켜 자결", "warn")
         return err("등용 거절 — 자결")
       end
-      return err("등용 거절")
+      local rej = err("등용 거절 — \"내 뜻은 꺾을 수 없소!\"")
+      rej.persuade_line = "내 뜻은 꺾을 수 없소!"
+      return rej
     elseif cmd.fate == "release" then
       o.status = "alive"; o.fid = o.orig_fid; o.orig_fid = nil; o.captor = nil; o.city = nil; o.loyal = 55
       if o.fid then -- send home

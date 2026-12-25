@@ -1078,7 +1078,7 @@ local DEL_TASKS = {
   { id = "fortify", label = "치안/축성 (금150)" },
   { id = "search", label = "인재 수색 (무료)" },
 }
-local BLD_LIST = { "market", "hospital", "barracks", "shrine" }
+local BLD_LIST = { "market", "hospital", "barracks", "shrine", "civil" }
 
 local function draw_play()
   if G.mode == "map" then draw_map(); return end
@@ -1164,7 +1164,7 @@ local function draw_play()
       local cost = engine.BUILDING_COST and engine.BUILDING_COST[bkey] or 250
       put(y, CMD_X, (built and OKC or WHITE) .. i .. " " .. lbl .. (built and " [완공]" or (" 금" .. cost)) .. RESET); y = y + 1
     end
-    put(y + 1, CMD_X, DIM .. "1~4 건설  Esc 취소" .. RESET)
+    put(y + 1, CMD_X, DIM .. "1~5 건설  Esc 취소" .. RESET)
   elseif G.mode == "attack" then
     put(y, CMD_X, BOLD .. WARN .. "공격 목표 " .. data().cities[G.atk_from].name .. " →" .. RESET); y = y + 1
     for i = 1, math.min(#G.atk_list, 18) do
@@ -1421,7 +1421,7 @@ local function on_key(k, c)
 
   if G.mode == "build" then
     if k == "esc" then G.mode = "play"; return end
-    if k == "char" and c >= "1" and c <= "4" then
+    if k == "char" and c >= "1" and c <= "5" then
       local cid = cur_cid()
       local bkey = BLD_LIST[tonumber(c)]
       if cid and bkey then
