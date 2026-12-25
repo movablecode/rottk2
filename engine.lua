@@ -450,6 +450,38 @@ function M.resolve_succession(s, fid)
   return { ruler = new_id, regent = f.regent, dispute = dispute }
 end
 
+-- MC5: Intrigue / Scheme chance estimator (pure, Lua 5.1 safe)
+function M.plot_chance(s, actor_id, target_id, kind)
+  local a = off(s, actor_id)
+  local t = off(s, target_id)
+  if not a or not t or a.status ~= "alive" or t.status ~= "alive" or a.id == t.id then
+    return 0, 1
+  end
+  local a_cun = (a.traits and a.traits.cunning) or 6
+  local t_cau = (t.traits and t.traits.caution) or 6
+  local a_int = (a.def and a.def.int) or 50
+  local t_ldr = (t.def and t.def.ldr) or 50
+  local rel = M.get_relation(s, a.id, t.id)
+  local hook_bonus = (s.hooks and s.hooks[a.id .. "|" .. t.id]) and 0.18 or 0
+  if kind == "assassinate" then
+    local base = 0.28 + (a_cun - t_cau) * 0.045 + (a_int - t_ldr) * 0.004 + hook_bonus
+    if rel <= -40 then base = base + 0.05 end
+    local succ = math.max(0.08, math.min(0.88, base))
+    local detect = math.max(0.10, math.min(0.85, 0.45 + (t_cau - a_cun) * 0.04 - hook_bonus * 0.5))
+    return succ, detect
+  elseif kind == "blackmail" then
+    local succ = math.max(0.15, math.min(0.92, 0.42 + (a_cun - t_cau) * 0.04 + (a_int - 50) * 0.003))
+    local detect = math.max(0.08, math.min(0.75, 0.30 + (t_cau - a_cun) * 0.035))
+    return succ, detect
+  elseif kind == "bribe" then
+    local loyal_pen = ((t.loyal or 70) - 50) * 0.007
+    local succ = math.max(0.10, math.min(0.90, 0.46 + (a_cun - 6) * 0.03 - loyal_pen + hook_bonus + (rel / 250)))
+    local detect = math.max(0.08, math.min(0.70, 0.28 + (t_cau - a_cun) * 0.03))
+    return succ, detect
+  end
+  return 0, 1
+end
+
 local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300, civil = 260 }
 local BUILDING_LABEL = { market = "시장", hospital = "병원", barracks = "병영", shrine = "제례각", civil = "토목" }
 M.BUILDING_COST = BUILDING_COST
@@ -508,7 +540,7 @@ function M.new(data, scenario_id, opts)
     def = data,
     factions = {}, cities = {}, officers = {},
     log = {}, fired_events = {}, fired_scenes = {},
-    event_queue = {},
+    event_queue = {}, hooks = {},
     pending_dialogue = nil, relations = {}, rel_meta = {}, action_points = {},
   }
 
@@ -932,6 +964,109 @@ function M.command(s, cmd)
     end
     log(s, string.format("[세습] %s세력 후계자 지정: %s", f.name, o.def.name), "event")
     return ok("후계자 지정: " .. o.def.name)
+
+  elseif t == "plot" then
+    -- MC5: Intrigue commands — assassinate / blackmail / bribe
+    local kind = cmd.kind or "assassinate"
+    local actor_id = cmd.actor or f.ruler
+    local actor = actor_id and off(s, actor_id)
+    local target = cmd.target and off(s, cmd.target)
+    if not actor or actor.status ~= "alive" then return err("실행할 장수가 없습니다") end
+    if not target or target.status ~= "alive" or target.id == actor.id then
+      return err("유효한 표적이 아닙니다")
+    end
+    s.hooks = s.hooks or {}
+    local succ_p, detect_p = M.plot_chance(s, actor.id, target.id, kind)
+    local hk = actor.id .. "|" .. target.id
+
+    if kind == "assassinate" then
+      if f.gold < 250 then return err("금 부족(250)") end
+      f.gold = f.gold - 250
+      local won = (rnd(s) < succ_p)
+      local caught = (rnd(s) < detect_p)
+      if won then
+        local tfid = target.fid
+        local was_ruler = tfid and s.factions[tfid] and (s.factions[tfid].ruler == target.id)
+        target.status = "dead"; target.city = nil
+        s.hooks[hk] = nil
+        log(s, string.format("[암투] %s 암살 성공 (발각=%s)", target.def.name, caught and "예" or "아니오"), "event")
+        if was_ruler then M.resolve_succession(s, tfid) end
+        if caught then
+          M.add_relation(s, actor.id, target.id, -50)
+          M.set_relation_type(s, actor.id, target.id, "nemesis", "암살 발각")
+          f.legitimacy = math.max(10, (f.legitimacy or 60) - 8)
+          f.popularity = math.max(-20, (f.popularity or 50) - 10)
+          if tfid and s.factions[tfid] and s.factions[tfid].ruler then
+            M.add_relation(s, actor.id, s.factions[tfid].ruler, -45)
+            M.set_relation_type(s, actor.id, s.factions[tfid].ruler, "nemesis", "군주/신하 암살")
+          end
+        end
+        return ok(string.format("%s 암살 성공%s", target.def.name, caught and " (정체 발각!)" or " (완전 은밀)"))
+      else
+        if caught then
+          M.add_relation(s, actor.id, target.id, -50)
+          M.set_relation_type(s, actor.id, target.id, "nemesis", "암살 미수 발각")
+          f.popularity = math.max(-20, (f.popularity or 50) - 6)
+          if target.fid == fid and actor.id ~= f.ruler then
+            actor.status = "dead"; actor.city = nil
+            log(s, string.format("[암투] %s 암살 미수 발각 — 처형!", actor.def.name), "warn")
+            return err(string.format("암살 실패 및 발각 — %s 처형", actor.def.name))
+          end
+          log(s, string.format("[암투] %s 암살 미수 — 관계 급락", target.def.name), "warn")
+          return err("암살 실패 및 발각 — 관계 급락")
+        end
+        return err("암살 실패 (발각되지 않음)")
+      end
+
+    elseif kind == "blackmail" then
+      if f.gold < 120 then return err("금 부족(120)") end
+      f.gold = f.gold - 120
+      if rnd(s) < succ_p then
+        s.hooks[hk] = true
+        M.add_relation(s, actor.id, target.id, -12)
+        if target.fid == fid then
+          target.loyal = math.min(100, (target.loyal or 60) + 12)
+        end
+        log(s, string.format("[암투] %s, %s의 약점을 확보!", actor.def.name, target.def.name), "event")
+        return ok(string.format("%s의 약점 확보 완료", target.def.name))
+      else
+        if rnd(s) < detect_p then
+          M.add_relation(s, actor.id, target.id, -25)
+          return err("협박 실패 및 발각 — 관계 하락")
+        end
+        return err("약점 파악 실패")
+      end
+
+    elseif kind == "bribe" then
+      if f.gold < 300 then return err("금 부족(300)") end
+      if target.fid == fid then return err("이미 아군 장수입니다") end
+      f.gold = f.gold - 300
+      if rnd(s) < succ_p then
+        local tfid = target.fid
+        local is_ruler = tfid and s.factions[tfid] and (s.factions[tfid].ruler == target.id)
+        if is_ruler then
+          f.gold = f.gold + 150
+          M.add_relation(s, actor.id, target.id, 10)
+          return ok("군주 매수 불가 — 회유로 관계 +10")
+        end
+        target.loyal = math.max(10, (target.loyal or 60) - 20)
+        if target.loyal <= 45 or s.hooks[hk] then
+          target.fid = fid; target.city = f.cap; target.loyal = 65; target.post = nil
+          s.hooks[hk] = nil
+          log(s, string.format("[암투] %s, 매수에 응해 %s로 이탈!", target.def.name, f.name), "event")
+          return ok(string.format("매수·이탈 성공! %s 합류", target.def.name))
+        end
+        log(s, string.format("[암투] %s 매수 공작 — 충성도 -20", target.def.name), "event")
+        return ok(string.format("%s 충성도 하락 (-20, 현재 %d)", target.def.name, target.loyal))
+      else
+        if rnd(s) < detect_p then
+          M.add_relation(s, actor.id, target.id, -20)
+          return err("매수 발각 — 관계 하락")
+        end
+        return err("매수 거절")
+      end
+    end
+    return err("알 수 없는 암투: " .. tostring(kind))
 
   elseif t == "adopt" then
     local p = off(s, cmd.parent)

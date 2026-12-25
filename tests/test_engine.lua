@@ -372,4 +372,28 @@ assert(broke ~= nil and cc4.stress_trait == broke and st_val == 45, "stress >= 1
 assert(mc4_s.pending_dialogue and mc4_s.pending_dialogue.category == "stress", "stress break opens stress event")
 print("MC4 stress OK (delta=" .. sd_hi .. "/" .. sd_lo .. ", break=" .. tostring(broke) .. ")")
 
+-- MC5: Intrigue (assassinate, blackmail hook, bribe/defection)
+local mc5_s = E.new(data, nil, { seed = 5005, player = "cao" })
+mc5_s.factions.cao.gold = 2000
+local sp_ok, sp_det = E.plot_chance(mc5_s, "caocao", "yuanshao", "assassinate")
+assert(sp_ok > 0 and sp_ok < 1 and sp_det > 0 and sp_det < 1, "plot_chance bounded")
+local bm_target = E.off(mc5_s, "yuanshao")
+local bm_ok = false
+for i = 1, 15 do
+  mc5_s.factions.cao.gold = 2000
+  local r = E.command(mc5_s, { type = "plot", kind = "blackmail", actor = "caocao", target = "yuanshao", fid = "cao" })
+  if r.ok then bm_ok = true; break end
+end
+assert(bm_ok and mc5_s.hooks["caocao|yuanshao"] == true, "blackmail hook acquired")
+local br_t = E.off(mc5_s, "xuyou")
+br_t.fid = "yuan"; br_t.status = "alive"; br_t.city = mc5_s.factions.yuan.cap; br_t.loyal = 45
+local br_ok = false
+for i = 1, 15 do
+  mc5_s.factions.cao.gold = 2000
+  local r = E.command(mc5_s, { type = "plot", kind = "bribe", actor = "caocao", target = "xuyou", fid = "cao" })
+  if r.ok and br_t.fid == "cao" then br_ok = true; break end
+end
+assert(br_ok, "bribe caused officer defection")
+print(string.format("MC5 intrigue OK (chance=%.2f/%.2f, hook=true, defected=true)", sp_ok, sp_det))
+
 print("ALL TESTS PASS")
