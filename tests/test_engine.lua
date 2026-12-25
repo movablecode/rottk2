@@ -144,6 +144,10 @@ for _, o in ipairs(data.officers) do
   assert(not seen_oid[o.id], "duplicate officer id: " .. tostring(o.id))
   seen_oid[o.id] = true
   assert(is_hangul_name(o.name), "officer name must be non-empty Hangul: " .. tostring(o.id) .. "=" .. tostring(o.name))
+  assert(type(o.born) == "number" and (189 - o.born) >= 14 and (189 - o.born) <= 65,
+    "189 CE age out of 14..65: " .. tostring(o.id) .. " born=" .. tostring(o.born))
+  assert(type(o.died) == "number" and o.died >= o.born + 16,
+    "died before adulthood: " .. tostring(o.id) .. " " .. tostring(o.born) .. ".." .. tostring(o.died))
   for _, k in ipairs({ "ldr", "war", "int", "pol", "chr" }) do
     local v = o[k]
     assert(type(v) == "number" and v >= 1 and v <= 100, "stat out of 1..100: " .. tostring(o.id) .. "." .. k .. "=" .. tostring(v))

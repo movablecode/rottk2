@@ -572,6 +572,13 @@ local function find_officer(s, oid)
   return nil
 end
 
+local function officer_age_str(d, year)
+  if not d or not d.born or d.born <= 0 then return "미상" end
+  local age = year - d.born
+  if age < 0 or age > 120 then return "미상" end
+  return age .. "세"
+end
+
 -- pixel-layer officer inspection card (M-INSPECT)
 local function draw_inspect_px()
   if not G.tab or not G.s or not G.inspect_oid then return false end
@@ -630,8 +637,7 @@ local function draw_inspect_px()
     local ry = inner_y + 2
     local fname = (o.fid and s.factions[o.fid] and s.factions[o.fid].name) or "무소속"
     local cname = (o.city and data().cities[o.city] and data().cities[o.city].name) or "미상"
-    local age = d.born and (s.year - d.born) or nil
-    local age_str = age and (age .. "세") or "미상"
+    local age_str = officer_age_str(d, s.year)
     local wound_str = (o.wound and o.wound > 0) and ("부상" .. o.wound) or "건강"
     local xp_val = o.xp or 0
     local status_str = (o.status == "alive") and "활동" or tostring(o.status or "미상")
@@ -884,7 +890,7 @@ local function draw_inspect()
   local fname = (o.fid and s.factions[o.fid] and s.factions[o.fid].name) or "무소속"
   local cname = (o.city and data().cities[o.city] and data().cities[o.city].name) or "미상"
   local zi_str = (d.zi and d.zi ~= "") and (" (자 " .. d.zi .. ")") or ""
-  local age_str = d.born and ((s.year - d.born) .. "세") or "미상"
+  local age_str = officer_age_str(d, s.year)
   local wound_str = (o.wound and o.wound > 0) and ("부상 " .. o.wound .. "턴") or "건강"
   put(4, 4, BOLD .. GOLD .. "장수 상세 — " .. (d.name or o.id) .. zi_str .. RESET)
   put(6, 4, fcol .. "소속: " .. fname .. "세력" .. RESET .. "   거처: " .. cname .. "   상태: " .. tostring(o.status or "alive"))
