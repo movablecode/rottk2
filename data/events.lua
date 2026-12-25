@@ -354,6 +354,44 @@ local EVENTS = {
       },
     },
   },
+
+  -- ---- MC4: 스트레스 붕괴 이벤트 ----
+  { id="ck_stress_debauched",
+    title = "스트레스 붕괴 — 방탕",
+    category = "stress",
+    chain_only = true, once = false,
+    lines = {
+      { mood = "wild", text = "억눌린 심화를 이기지 못하고 연회와 술에 빠져 국정을 잠시 내려놓았다." },
+    },
+    options = {
+      { text = "하룻밤 크게 취해 시름을 잊는다", effect = { gold = -200, popularity = -4 } },
+      { text = "억지로 정신을 가다듬는다", effect = { legitimacy = -2 } },
+    },
+  },
+  { id="ck_stress_melancholic",
+    title = "스트레스 붕괴 — 우울",
+    category = "stress",
+    chain_only = true, once = false,
+    lines = {
+      { mood = "sad", text = "끝없는 선택의 무게에 마음이 가라앉아 주변의 부름에도 쉽사리 응답하지 못한다." },
+    },
+    options = {
+      { text = "잠시 물러나 홀로 쉰다", effect = { morale = -5, popularity = -2 } },
+      { text = "측근에게 속마음을 털어놓는다", effect = { loyal = -3, legitimacy = -1 } },
+    },
+  },
+  { id="ck_stress_wrathful",
+    title = "스트레스 붕괴 — 폭노",
+    category = "stress",
+    chain_only = true, once = false,
+    lines = {
+      { mood = "furious", text = "분노가 임계를 넘어 조정에서 큰 소리로 질타하며 군신들의 간담을 서늘하게 했다." },
+    },
+    options = {
+      { text = "격노를 터뜨려 위엄을 세운다", effect = { legitimacy = 2, popularity = -5 } },
+      { text = "깊은 숨을 쉬고 사과한다", effect = { popularity = 1, legitimacy = -3 } },
+    },
+  },
 }
 
 return EVENTS

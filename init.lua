@@ -1008,7 +1008,8 @@ local function draw_inspect()
     local max_info = math.max(10, G.cols - g.info_col - 1)
     put(g.header_row, g.header_col, BOLD .. GOLD .. clip((d.name or o.id) .. zi_str .. " — 장수 상세" .. tab_hdr, max_hdr) .. RESET)
     put(g.info_row, g.info_col, fcol .. clip(string.format("%s세력 · %s · %s", fname, cname, status_str), max_info) .. RESET)
-    put(g.info_row + 1, g.info_col, WHITE .. clip(string.format("나이 %s · 충성 %d · 공적 %d · %s", age_str, o.loyal or 0, o.xp or 0, wound_str), max_info) .. RESET)
+    local st_str = ((o.stress or 0) > 0) and string.format(" · 스트레스 %d", o.stress) or ""
+    put(g.info_row + 1, g.info_col, WHITE .. clip(string.format("나이 %s · 충성 %d · 공적 %d · %s%s", age_str, o.loyal or 0, o.xp or 0, wound_str, st_str), max_info) .. RESET)
     if tab == "rel" then
       local pos_n, neg_n = 0, 0
       for _, rl in ipairs(rels) do

@@ -85,7 +85,7 @@ M.off = off
 function M.officers_of(s, cid)
   local t = {}
   for _, o in ipairs(s.officers) do
-    if o.status == "alive" and o.city == cid and o.fid then t[#t+1] = o end
+    if o.status == "alive" and o.city == cid and o.fid and not (o.wound and o.wound > 0) then t[#t+1] = o end
   end
   return t
 end
@@ -1327,6 +1327,15 @@ local function economy(s)
           end
         end
       end
+      -- MC4: gentle stress decay when stable, stress rise during crisis
+      local r_obj = f.ruler and off(s, f.ruler)
+      if r_obj and r_obj.status == "alive" then
+        if (f.popularity or 50) <= 0 then
+          M.add_stress(s, r_obj, 5, "국정 불안")
+        elseif (r_obj.stress or 0) > 0 and not (f.wars and next(f.wars) ~= nil) then
+          r_obj.stress = math.max(0, (r_obj.stress or 0) - 2)
+        end
+      end
       for _, c in ipairs(my_cities) do c.used = false end
     end
   end
@@ -1709,6 +1718,86 @@ function M.trait_cond_ok(cond, traits)
   return (tonumber(traits[mt.axis]) or 0) >= (tonumber(mt.val) or 0)
 end
 
+-- MC4: Stress calculation from choice trait tags vs officer 6-axis traits
+local STRESS_BREAK_LABEL = {
+  debauched   = "방탕",
+  melancholic = "우울",
+  wrathful    = "폭노",
+}
+M.STRESS_BREAK_LABEL = STRESS_BREAK_LABEL
+
+function M.stress_delta_for_tags(o, tags)
+  if not o or type(tags) ~= "table" or #tags == 0 then return 0 end
+  local tr = o.traits or {}
+  local delta = 0
+  for _, tag in ipairs(tags) do
+    local neg = (tag:sub(1, 5) == "anti_")
+    local ax = neg and tag:sub(6) or tag
+    local v = tonumber(tr[ax]) or 6
+    if neg then
+      if v >= 9 then delta = delta + (v - 8) * 5 + 10
+      elseif v <= 4 then delta = delta - 6 end
+    else
+      if v <= 4 then delta = delta + (5 - v) * 4 + 8
+      elseif v >= 9 then delta = delta - 6 end
+    end
+  end
+  return delta
+end
+
+function M.trigger_stress_break(s, o)
+  if not s or not o then return nil end
+  local tr = o.traits or {}
+  local btype
+  if (tr.valour or 6) >= 9 or (tr.ambition or 6) >= 10 then
+    btype = "wrathful"
+  elseif (tr.romantic or 6) >= 9 then
+    btype = "debauched"
+  else
+    btype = "melancholic"
+  end
+  o.stress_trait = btype
+  o.stress = 45
+  s.stress_breaks = (s.stress_breaks or 0) + 1
+  local blabel = STRESS_BREAK_LABEL[btype] or btype
+  local f = o.fid and s.factions[o.fid]
+  if btype == "debauched" and f then
+    f.gold = math.max(0, (f.gold or 0) - 200)
+    f.popularity = math.max(-20, (f.popularity or 50) - 4)
+  elseif btype == "melancholic" then
+    o.loyal = math.max(10, (o.loyal or 80) - 8)
+  elseif btype == "wrathful" then
+    o.resent = math.min(100, (o.resent or 0) + 10)
+    if f then f.popularity = math.max(-20, (f.popularity or 50) - 4) end
+  end
+  log(s, string.format("[스트레스 붕괴] %s — %s!", o.def and o.def.name or o.id, blabel), "warn")
+  if f and o.fid == s.player_fid and o.id == f.ruler and not s.pending_dialogue then
+    local ev_id = "ck_stress_" .. btype
+    local evs = (s.def and s.def.events) or (DEF and DEF.events) or {}
+    for _, ev in ipairs(evs) do
+      if ev.id == ev_id then
+        M.open_event(s, ev)
+        break
+      end
+    end
+  end
+  return btype
+end
+
+function M.add_stress(s, oid, delta, reason)
+  local o = (type(oid) == "table") and oid or off(s, oid)
+  if not o or not delta or delta == 0 then return 0, nil end
+  o.stress = math.max(0, math.min(120, (o.stress or 0) + delta))
+  if delta > 0 and reason then
+    log(s, string.format("[스트레스] %s %+d (%s, 현재 %d)", o.def and o.def.name or o.id, delta, reason, o.stress), "info")
+  end
+  local broke = nil
+  if o.stress >= 100 then
+    broke = M.trigger_stress_break(s, o)
+  end
+  return o.stress, broke
+end
+
 function M.apply_dialogue_choice(s, scene, choice_idx)
   if not scene then return true end
   local ch = scene.choices and scene.choices[choice_idx] or nil
@@ -1727,6 +1816,13 @@ function M.apply_dialogue_choice(s, scene, choice_idx)
   end
   local tag = scene.is_event and "[이벤트]" or "[명장면]"
   log(s, string.format("%s %s", tag, scene.title or "?"), "event")
+  -- MC4: apply stress if choice tags conflict with ruler's 6-axis traits
+  if ruler and ch and ch.tags then
+    local sd = M.stress_delta_for_tags(ruler, ch.tags)
+    if sd ~= 0 then
+      M.add_stress(s, ruler, sd, scene.title or "선택")
+    end
+  end
   s.pending_dialogue = nil
   -- MC3: handle follow-up event chaining
   if ch and ch.next then

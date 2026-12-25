@@ -359,4 +359,17 @@ E.events_apply(mc3_s)
 assert(mc3_s.pending_dialogue and mc3_s.pending_dialogue.event_id == "ck_cao_heir_aftermath_zhi", "queued event fired")
 print("MC3 event framework OK (trigger/req/chain/queue)")
 
+-- MC4: Stress accumulation & breakdown
+local mc4_s = E.new(data, nil, { seed = 4004, player = "cao" })
+local cc4 = E.off(mc4_s, "caocao")
+cc4.traits.benevolence = 2
+local sd_hi = E.stress_delta_for_tags(cc4, { "benevolence" })
+assert(sd_hi > 0, "conflicting tag raises stress, got " .. tostring(sd_hi))
+local sd_lo = E.stress_delta_for_tags(cc4, { "ambition" })
+assert(sd_lo < 0, "aligned tag relieves stress, got " .. tostring(sd_lo))
+local st_val, broke = E.add_stress(mc4_s, cc4, 105, "테스트 과부하")
+assert(broke ~= nil and cc4.stress_trait == broke and st_val == 45, "stress >= 100 triggers break & resets to 45")
+assert(mc4_s.pending_dialogue and mc4_s.pending_dialogue.category == "stress", "stress break opens stress event")
+print("MC4 stress OK (delta=" .. sd_hi .. "/" .. sd_lo .. ", break=" .. tostring(broke) .. ")")
+
 print("ALL TESTS PASS")
