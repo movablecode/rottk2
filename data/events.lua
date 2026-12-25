@@ -392,6 +392,73 @@ local EVENTS = {
       { text = "깊은 숨을 쉬고 사과한다", effect = { popularity = 1, legitimacy = -3 } },
     },
   },
+
+  -- ---- MC6: 활동(연회·사냥·혼례) 이벤트 체인 ----
+  { id="ck_act_hongmen_feast",
+    title = "호좌연의 살기",
+    category = "activity",
+    chain_only = true, once = false,
+    lines = {
+      { mood = "tense", text = "연회가 무르익자 장막 뒤에서 칼날이 번뜩인다. 옛 홍문연을 떠올리게 하는 험악한 분위기다!" },
+    },
+    options = {
+      {
+        text = "호위 무장을 불러 정면으로 맞선다",
+        tags = { "valour" },
+        effect = { morale = 5, legitimacy = 3 },
+      },
+      {
+        text = "화장실을 핑계 삼아 유유히 빠져나온다",
+        tags = { "caution", "cunning" },
+        effect = { popularity = -2 },
+      },
+    },
+  },
+  { id="ck_act_dong_feast",
+    title = "동탁의 주연과 위협",
+    category = "activity",
+    chain_only = true, once = false,
+    who = { "dongzhuo", "lubu" },
+    lines = {
+      { who = "dongzhuo", mood = "furious", text = "술잔을 받지 않는 자는 모두 역심이 있는 자다! 끌어내라!" },
+      { who = "lubu",     mood = "cold",    text = "장막이 들썩이고, 연회장의 공기가 순식간에 얼어붙었다." },
+    },
+    options = {
+      {
+        text = "조용히 잔을 비워 화를 피한다",
+        tags = { "caution" },
+        effect = { popularity = -3, legitimacy = 2 },
+      },
+      {
+        text = "대의명분으로 호통쳐 기세를 꺾는다",
+        tags = { "valour", "benevolence" },
+        requirement = { min_trait = { axis = "valour", val = 6 } },
+        effect = { popularity = 6, legitimacy = 4 },
+      },
+    },
+  },
+  { id="ck_act_cao_feast",
+    title = "조조의 연회와 청매자주",
+    category = "activity",
+    chain_only = true, once = false,
+    who = { "caocao", "liubei" },
+    lines = {
+      { who = "caocao", mood = "smile", text = "천하의 영웅이란 오직 그대와 나, 둘뿐이오." },
+      { who = "liubei", mood = "wary",  text = "천둥소리에 젓가락을 떨어뜨릴 뻔하며 급히 시선을 돌렸다." },
+    },
+    options = {
+      {
+        text = "웃으며 시를 읊어 마음을 감춘다",
+        tags = { "cunning", "romantic" },
+        effect = { legitimacy = 3, popularity = 2 },
+      },
+      {
+        text = "거침없이 야망을 드러내 시험한다",
+        tags = { "ambition", "valour" },
+        effect = { morale = 6, popularity = -2 },
+      },
+    },
+  },
 }
 
 return EVENTS

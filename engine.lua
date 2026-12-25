@@ -965,6 +965,65 @@ function M.command(s, cmd)
     log(s, string.format("[세습] %s세력 후계자 지정: %s", f.name, o.def.name), "event")
     return ok("후계자 지정: " .. o.def.name)
 
+  elseif t == "activity" then
+    -- MC6: Activities — feast(연회) / hunt(사냥) / wedding(혼례)
+    local kind = cmd.kind or "feast"
+    local ruler = f.ruler and off(s, f.ruler)
+    if (f.activity_cd or 0) > 0 then
+      return err(string.format("활동 쿨다운 중 (%d턴 남음)", f.activity_cd))
+    end
+    local costs = { feast = 250, hunt = 200, wedding = 400 }
+    local labels = { feast = "연회", hunt = "사냥", wedding = "혼례" }
+    local cost = costs[kind]
+    if not cost then return err("알 수 없는 활동: " .. tostring(kind)) end
+    if f.gold < cost then return err(string.format("금 부족(%d)", cost)) end
+    f.gold = f.gold - cost
+    f.activity_cd = 1
+    local my_cities = M.cities_of(s, fid)
+    local risk_msg = ""
+    if kind == "feast" then
+      if ruler then M.add_stress(s, ruler, -22, "연회") end
+      f.popularity = math.min(100, (f.popularity or 50) + 3)
+      for _, c in ipairs(my_cities) do c.morale = math.min(100, (c.morale or 60) + 4) end
+      for _, o in ipairs(s.officers) do
+        if o.status == "alive" and o.fid == fid then o.loyal = math.min(100, (o.loyal or 60) + 4) end
+      end
+      local r = rnd(s)
+      if r < 0.22 and not s.pending_dialogue then
+        local evs = (s.def and s.def.events) or (DEF and DEF.events) or {}
+        local pool = { "ck_act_hongmen_feast", "ck_act_dong_feast", "ck_act_cao_feast" }
+        local eid = pick(s, pool)
+        for _, ev in ipairs(evs) do
+          if ev.id == eid then M.open_event(s, ev); break end
+        end
+        risk_msg = " (연회 이벤트 발생!)"
+      elseif r < 0.35 then
+        if ruler then M.add_stress(s, ruler, 8, "주연 소란") end
+        risk_msg = " (술 사고: 스트레스 +8)"
+      end
+    elseif kind == "hunt" then
+      if ruler then M.add_stress(s, ruler, -18, "사냥") end
+      f.popularity = math.min(100, (f.popularity or 50) + 2)
+      for _, c in ipairs(my_cities) do c.morale = math.min(100, (c.morale or 60) + 5) end
+      if ruler and rnd(s) < 0.18 then
+        ruler.wound = math.max(ruler.wound or 0, 1)
+        risk_msg = " (사냥 중 경상 1턴)"
+      end
+    elseif kind == "wedding" then
+      if ruler then M.add_stress(s, ruler, -25, "혼례") end
+      f.legitimacy = math.min(100, (f.legitimacy or 60) + 6)
+      f.popularity = math.min(100, (f.popularity or 50) + 6)
+      local partner = cmd.partner and off(s, cmd.partner)
+      if ruler and partner and partner.status == "alive" and partner.id ~= ruler.id then
+        M.set_relation_type(s, ruler.id, partner.id, "spouse", "혼례")
+        M.add_relation(s, ruler.id, partner.id, 40)
+        risk_msg = " (" .. partner.def.name .. "와(과) 혼례 체결)"
+      end
+    end
+    local msg = string.format("%s 개최 완료%s", labels[kind], risk_msg)
+    log(s, "[활동] " .. f.name .. " — " .. msg, "event")
+    return ok(msg)
+
   elseif t == "plot" then
     -- MC5: Intrigue commands — assassinate / blackmail / bribe
     local kind = cmd.kind or "assassinate"
@@ -1421,6 +1480,7 @@ local function economy(s)
         f.popularity = math.max(-20, (f.popularity or 50) - 8)
         log(s, f.name .. "세력, 녹을 못 주어 병사가 이탈", "warn")
       end
+      if (f.activity_cd or 0) > 0 then f.activity_cd = f.activity_cd - 1 end
       if (f.plot_cd or 0) > 0 then
         f.plot_cd = f.plot_cd - 1
       elseif (f.popularity or 50) <= 0 then

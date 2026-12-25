@@ -396,4 +396,25 @@ end
 assert(br_ok, "bribe caused officer defection")
 print(string.format("MC5 intrigue OK (chance=%.2f/%.2f, hook=true, defected=true)", sp_ok, sp_det))
 
+-- MC6: Activities (feast, hunt, wedding + feast event chains)
+local mc6_s = E.new(data, nil, { seed = 6006, player = "cao" })
+mc6_s.factions.cao.gold = 2000
+local cc6 = E.off(mc6_s, "caocao")
+cc6.stress = 50
+local fr = E.command(mc6_s, { type = "activity", kind = "feast", fid = "cao" })
+assert(fr.ok, "feast activity ok: " .. tostring(fr.msg))
+assert(cc6.stress < 50, "feast lowered stress")
+-- Cooldown blocks immediate second activity
+local fr2 = E.command(mc6_s, { type = "activity", kind = "hunt", fid = "cao" })
+assert(not fr2.ok, "activity cooldown enforced")
+mc6_s.factions.cao.activity_cd = 0
+local wr = E.command(mc6_s, { type = "activity", kind = "wedding", partner = "zhenluo", fid = "cao" })
+assert(wr.ok and E.has_relation_type(mc6_s, "caocao", "zhenluo", "spouse"), "wedding sets spouse relation")
+local has_feast_evs = 0
+for _, ev in ipairs(data.events) do
+  if ev.category == "activity" then has_feast_evs = has_feast_evs + 1 end
+end
+assert(has_feast_evs >= 3, "expected >=3 activity events")
+print(string.format("MC6 activities OK (stress=%d, activity_events=%d)", cc6.stress, has_feast_evs))
+
 print("ALL TESTS PASS")
