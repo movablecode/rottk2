@@ -41,11 +41,16 @@ ANGLES = [
     "head turned 45 degrees away, eyes lowered in thought",
 ]
 CROPS = [
-    "tight face close-up filling the frame",
-    "bust shot from the chest up",
-    "chest-up shot including one hand resting on a sword hilt or fan",
-    "wider half-body crop showing shoulder armor or sleeve detail",
+    "chest-up bust, one shoulder angled toward camera",
+    "chest-up bust with one hand resting on a sword hilt at chest level",
+    "chest-up bust holding a folded fan or bamboo scroll at chest level",
+    "chest-up bust showing shoulder armor or sleeve edge",
 ]
+SCALE = ("FRAMING CONSISTENCY (strict): chest-up bust at a fixed camera distance in every portrait. "
+         "MEASURE YOUR OUTPUT: the head from crown of hair/helmet to chin must occupy 40-50 percent of the image height "
+         "(about half the canvas), head centered horizontally, eyes about 40 percent down from the top edge. "
+         "This exact head scale applies at EVERY camera angle, including full profile and over-the-shoulder views. "
+         "Never a wide body shot, never a face close-up, never a small distant figure. ")
 EXPRS = [
     "cold confident smirk",
     "sharp furious glare",
@@ -67,9 +72,9 @@ LIGHTS = [
 
 def pose(oid):
     h = hashlib.md5(oid.encode()).digest()
-    return (f"Composition: {ANGLES[h[0] % len(ANGLES)]}; {CROPS[h[1] % len(CROPS)]}; "
+    return (f"{SCALE}Composition: {ANGLES[h[0] % len(ANGLES)]}; {CROPS[h[1] % len(CROPS)]}; "
             f"expression: {EXPRS[h[2] % len(EXPRS)]}; {LIGHTS[h[3] % len(LIGHTS)]}. "
-            "Pose and camera angle must follow the composition exactly and feel distinct from a stock front-facing ID photo. ")
+            "Pose and camera angle must follow the composition exactly while keeping the strict head scale. ")
 
 CAMP = {
     "wei": ("deep navy blue and steel grey armor/robes with bronze trim", "Cao Wei court"),
