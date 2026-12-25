@@ -23,9 +23,53 @@ def parse(fn):
 
 STYLE = ("Hand-drawn 1990s KOEI Romance of the Three Kingdoms 3 style character portrait, "
          "thick confident black ink outlines, flat cel shading with only 2 tones per material, "
-         "no gradients, no painterly blending, simple soft pastel solid background, bust shot "
-         "centered facing slightly to the side, shoulders and head only, dignified and composed. "
+         "no gradients, no painterly blending, simple soft pastel solid background. "
          "Historical Chinese Three Kingdoms armor or robes. No text, no letters, no watermark.")
+
+# 각도/시각/구도/표정 분산 풀 — id 해시로 결정적 배정 (Sangmin 지시 2026-12-25: 전원이 같은 각도·표정 금지)
+import hashlib
+ANGLES = [
+    "straight-on frontal view, looking directly at the viewer",
+    "strong three-quarter view from the subject's left",
+    "three-quarter view from the subject's right, gaze off-frame",
+    "full left profile silhouette angle, nose and brow ridge in profile",
+    "full right profile angle from slightly behind",
+    "over-the-shoulder rear three-quarter view, head turned back toward viewer",
+    "low camera angle looking up at the subject, heroic and towering",
+    "slightly high camera angle looking down, subject lifting eyes up",
+    "close frontal crop with chin slightly raised, defiant",
+    "head turned 45 degrees away, eyes lowered in thought",
+]
+CROPS = [
+    "tight face close-up filling the frame",
+    "bust shot from the chest up",
+    "chest-up shot including one hand resting on a sword hilt or fan",
+    "wider half-body crop showing shoulder armor or sleeve detail",
+]
+EXPRS = [
+    "cold confident smirk",
+    "sharp furious glare",
+    "serene downcast meditative eyes",
+    "world-weary tired half-smile",
+    "scheming sly narrow-eyed smile",
+    "stoic blank noble expression",
+    "warm quiet confidence",
+    "fierce snarling battle scowl",
+]
+LIGHTS = [
+    "pale dawn-ochre pastel background",
+    "cool pale blue-grey pastel background",
+    "soft celadon green pastel background",
+    "warm amber pastel background",
+    "dusty rose pastel background",
+    "ash grey pastel background with a single warm rim light",
+]
+
+def pose(oid):
+    h = hashlib.md5(oid.encode()).digest()
+    return (f"Composition: {ANGLES[h[0] % len(ANGLES)]}; {CROPS[h[1] % len(CROPS)]}; "
+            f"expression: {EXPRS[h[2] % len(EXPRS)]}; {LIGHTS[h[3] % len(LIGHTS)]}. "
+            "Pose and camera angle must follow the composition exactly and feel distinct from a stock front-facing ID photo. ")
 
 CAMP = {
     "wei": ("deep navy blue and steel grey armor/robes with bronze trim", "Cao Wei court"),
@@ -62,6 +106,7 @@ def describe(o):
 
 def main():
     start, count, prefix = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+    outdir = os.environ.get("PORTRAIT_OUT", os.path.dirname(prefix) or "/tmp/agy_batch2")
     done = set("caocao liubei sunquan guanyu simayi diaochan zhangfei zhaoyun machao lubu zhouyu luxun zhugeliang xunyu guojia pangtong jiaxu lusu sunce caopi dongzhuo ganning taishici yanliang wenchou zhangliao xiahoudun weiyan daqiao xiaoqiao sunshangxiang huangyueying".split())
     people = parse("officers.lua")  # 앵커 우선, 청크-2는 앵커만
     todo = [o for o in people if o["id"] not in done]
@@ -69,7 +114,7 @@ def main():
     os.makedirs(os.path.dirname(prefix) or ".", exist_ok=True)
     for i, o in enumerate(chunk):
         idx = start + i
-        body = f"Generate one portrait image and save the PNG file to /tmp/agy_batch2/{o['id']}.png (create the directory if needed). Style: {STYLE} Subject: {o['name']} ({o['id']}), a Three Kingdoms officer, {describe(o)}. Full color."
+        body = f"Generate one portrait image and save the PNG file to {outdir}/{o['id']}.png (create the directory if needed). Style: {STYLE} {pose(o['id'])}Subject: {o['name']} ({o['id']}), a Three Kingdoms officer, {describe(o)}. Full color."
         with open(f"{prefix}{idx:03d}.txt", "w") as f:
             f.write(body)
         with open(f"{prefix}{idx:03d}.id", "w") as f:

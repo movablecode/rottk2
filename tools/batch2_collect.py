@@ -4,7 +4,7 @@
 완료 판정용 processed 로그 유지. 눈검수는 별도(蒙太奇)."""
 import os, shutil, subprocess, sys
 
-SRC = "/tmp/agy_batch2"
+SRC = sys.argv[1] if len(sys.argv) > 1 else "/tmp/agy_batch2"
 REPO = "/home/bc/.openclaw/workspace/rottk2"
 STAGED = f"{SRC}/staged_src"
 PROCESSED = f"{SRC}/processed.txt"
