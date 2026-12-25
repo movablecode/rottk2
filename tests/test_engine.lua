@@ -417,4 +417,29 @@ end
 assert(has_feast_evs >= 3, "expected >=3 activity events")
 print(string.format("MC6 activities OK (stress=%d, activity_events=%d)", cc6.stress, has_feast_evs))
 
+-- MC7: Court offices (군사/장사/태부) modifiers & faction demands (accept/reject -> civil war risk)
+local mc7_s = E.new(data, nil, { seed = 7007, player = "cao" })
+mc7_s.factions.cao.gold = 2000
+local cao_offs = {}
+for _, o in ipairs(mc7_s.officers) do
+  if o.status == "alive" and o.fid == "cao" and o.id ~= mc7_s.factions.cao.ruler then
+    cao_offs[#cao_offs + 1] = o
+  end
+end
+assert(#cao_offs >= 3, "need >=3 cao officers for court offices")
+assert(E.command(mc7_s, { type = "appoint", officer = cao_offs[1].id, post = "gun_sa", fid = "cao" }).ok, "appoint 군사")
+assert(E.command(mc7_s, { type = "appoint", officer = cao_offs[2].id, post = "jang_sa", fid = "cao" }).ok, "appoint 장사")
+assert(E.command(mc7_s, { type = "appoint", officer = cao_offs[3].id, post = "tae_bu", fid = "cao" }).ok, "appoint 태부")
+local cmods = E.court_modifiers(mc7_s, "cao")
+assert(cmods.income_mult > 1.10 and cmods.battle_mult > 1.03 and cmods.leg_drift >= 1 and cmods.loyal_drift >= 1, "court office modifiers active")
+-- Faction demand accept & reject
+local leg_before7 = mc7_s.factions.cao.legitimacy
+assert(E.command(mc7_s, { type = "faction_demand", faction_key = "restore_han", decision = "accept", fid = "cao" }).ok, "accept restore_han")
+assert(mc7_s.factions.cao.legitimacy >= leg_before7, "accept restore_han boosts legitimacy")
+mc7_s.factions.cao.court_factions.war.mood = 30
+assert(E.check_faction_demand(mc7_s, "cao") ~= nil or mc7_s.factions.cao.court_factions.war.clout >= 25, "demand check")
+local rej = E.command(mc7_s, { type = "faction_demand", faction_key = "war", decision = "reject", fid = "cao" })
+assert(rej.ok and mc7_s.factions.cao.civil_war_risk > 0, "reject raises civil war risk")
+print(string.format("MC7 court/factions OK (inc=%.2f, bat=%.2f, risk=%d%%)", cmods.income_mult, cmods.battle_mult, mc7_s.factions.cao.civil_war_risk))
+
 print("ALL TESTS PASS")

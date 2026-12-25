@@ -459,6 +459,32 @@ local EVENTS = {
       },
     },
   },
+
+  -- ---- MC7: 조정 파벌 요구 이벤트 ----
+  { id="ck_court_war_demand",
+    title = "주전파의 출병 주청",
+    category = "court",
+    chain_only = true, once = false,
+    lines = {
+      { mood = "fierce", text = "주전파 장수들이 조정에 모여 즉각적인 북벌·토벌을 거세게 주청하고 있다." },
+    },
+    options = {
+      { text = "주전파의 뜻을 받아들인다", tags = { "valour", "ambition" }, effect = { morale = 6, legitimacy = 2, gold = -100 } },
+      { text = "신중론을 내세워 거절한다", tags = { "caution" }, effect = { popularity = -4, legitimacy = -2 } },
+    },
+  },
+  { id="ck_court_han_demand",
+    title = "복한파의 상소",
+    category = "court",
+    chain_only = true, once = false,
+    lines = {
+      { mood = "solemn", text = "복한파 원로들이 한실의 대의를 세우고 천자의 권위를 높일 것을 요구했다." },
+    },
+    options = {
+      { text = "상소를 받아들여 예를 갖춘다", tags = { "benevolence" }, effect = { legitimacy = 5, popularity = 4, gold = -120 } },
+      { text = "군국의 실리를 앞세워 물리친다", tags = { "ambition", "cunning" }, effect = { legitimacy = -4, popularity = -3 } },
+    },
+  },
 }
 
 return EVENTS

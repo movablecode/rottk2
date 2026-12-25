@@ -482,6 +482,87 @@ function M.plot_chance(s, actor_id, target_id, kind)
   return 0, 1
 end
 
+-- MC7: Court offices (관직) and political factions (파벌)
+local COURT_OFFICES = {
+  ["군사"]   = { key = "gun_sa",  label = "군사",   battle = 0.04, income = 0.02, leg = 0, pop = 0, loyal = 0 },
+  ["장사"]   = { key = "jang_sa", label = "장사",   battle = 0.00, income = 0.10, leg = 0, pop = 1, loyal = 0 },
+  ["태부"]   = { key = "tae_bu",  label = "태부",   battle = 0.00, income = 0.02, leg = 1, pop = 1, loyal = 1 },
+  ["대장군"] = { key = "general", label = "대장군", battle = 0.05, income = 0.00, leg = 0, pop = 0, loyal = 0 },
+  ["승상"]   = { key = "premier", label = "승상",   battle = 0.00, income = 0.08, leg = 1, pop = 0, loyal = 0 },
+}
+local COURT_OFFICE_ALIAS = {
+  gun_sa  = "군사",
+  jang_sa = "장사",
+  tae_bu  = "태부",
+  general = "대장군",
+  premier = "승상",
+}
+M.COURT_OFFICES = COURT_OFFICES
+
+local COURT_FACTIONS = {
+  war         = { label = "주전파", opp = "peace" },
+  peace       = { label = "주화파", opp = "war" },
+  pro_cao     = { label = "친조파", opp = "restore_han" },
+  restore_han = { label = "복한파", opp = "pro_cao" },
+}
+M.COURT_FACTIONS = COURT_FACTIONS
+
+local function ensure_court_factions(f)
+  if not f then return nil end
+  if not f.court_factions then
+    f.court_factions = {
+      war         = { clout = 25, mood = 55 },
+      peace       = { clout = 25, mood = 55 },
+      pro_cao     = { clout = (f.id == "cao") and 40 or 20, mood = 50 },
+      restore_han = { clout = (f.id == "han" or f.id == "shu") and 40 or 25, mood = 55 },
+    }
+  end
+  return f.court_factions
+end
+
+function M.officer_court_faction(o)
+  if not o then return "war" end
+  local tr = o.traits or {}
+  if (tr.valour or 6) >= 9 then return "war"
+  elseif (tr.caution or 6) >= 10 then return "peace"
+  elseif (tr.benevolence or 6) >= 9 then return "restore_han"
+  else return "pro_cao" end
+end
+
+function M.court_modifiers(s, fid)
+  local mods = { income_mult = 1.0, battle_mult = 1.0, leg_drift = 0, pop_drift = 0, loyal_drift = 0, holders = {} }
+  if not s or not fid then return mods end
+  for _, o in ipairs(s.officers) do
+    if o.status == "alive" and o.fid == fid and o.post then
+      local key = COURT_OFFICE_ALIAS[o.post] or o.post
+      local def = COURT_OFFICES[key]
+      if def then
+        mods.income_mult = mods.income_mult + (def.income or 0)
+        mods.battle_mult = mods.battle_mult + (def.battle or 0)
+        mods.leg_drift   = mods.leg_drift + (def.leg or 0)
+        mods.pop_drift   = mods.pop_drift + (def.pop or 0)
+        mods.loyal_drift = mods.loyal_drift + (def.loyal or 0)
+        mods.holders[def.label] = o.id
+      end
+    end
+  end
+  mods.income_mult = math.min(1.30, mods.income_mult)
+  mods.battle_mult = math.min(1.18, mods.battle_mult)
+  return mods
+end
+
+function M.check_faction_demand(s, fid)
+  local f = s and s.factions and s.factions[fid]
+  if not f or f.dead then return nil end
+  local cf = ensure_court_factions(f)
+  for k, st in pairs(cf) do
+    if (st.clout or 0) >= 30 and (st.mood or 50) <= 45 then
+      return { key = k, label = COURT_FACTIONS[k].label, clout = st.clout, mood = st.mood }
+    end
+  end
+  return nil
+end
+
 local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300, civil = 260 }
 local BUILDING_LABEL = { market = "시장", hospital = "병원", barracks = "병영", shrine = "제례각", civil = "토목" }
 M.BUILDING_COST = BUILDING_COST
@@ -576,6 +657,13 @@ function M.new(data, scenario_id, opts)
       succession = "primogeniture",
       heir = nil,
       regent = nil,
+      civil_war_risk = 0,
+      court_factions = {
+        war         = { clout = 25, mood = 55 },
+        peace       = { clout = 25, mood = 55 },
+        pro_cao     = { clout = (fid == "cao") and 40 or 20, mood = 50 },
+        restore_han = { clout = (fid == "han" or fid == "shu") and 40 or 25, mood = 55 },
+      },
       wars = {}, allies = {}, wear = 0,
     }
   end
@@ -790,10 +878,12 @@ function M.battle(s, from, to, lead)
   local cunning_def_mult = def_tr and (1 + ((def_tr.cunning or 6) - 6) * 0.012) or 1.0
   local atk_rel_mult = lead and city_relation_mult(s, from, lead) or 1.0
   local def_rel_mult = gen and city_relation_mult(s, to, gen.id) or 1.0
+  local atk_court_mult = M.court_modifiers(s, A.fid).battle_mult
+  local def_court_mult = M.court_modifiers(s, B.fid).battle_mult
   local a_str = A.troops * (0.55 + ((ldr and (ldr.war*0.5+ldr.ldr*0.5)) or dstat)/125)
-                * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35) * valour_mult * atk_rel_mult
+                * (0.8 + A.morale/250) * (0.85 + rnd(s)*0.35) * valour_mult * atk_rel_mult * atk_court_mult
   local d_str = B.troops * (0.50 + dstat/135)
-                * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35) * cunning_def_mult * def_rel_mult
+                * (1 + B.defi/75 + B.morale/300) * (0.85 + rnd(s)*0.35) * cunning_def_mult * def_rel_mult * def_court_mult
   if season == "겨울" then a_str = a_str * 0.92 end
   if season == "여름" then a_str = a_str * 0.95 end
 
@@ -1149,16 +1239,23 @@ function M.command(s, cmd)
     return ok("포상 — 충성+18")
 
   elseif t == "appoint" then
-    -- M13: Faction post appointment (raises appointee loyalty, adds resentment to unposted ambitious rivals)
+    -- M13/MC7: Faction post appointment with court office modifiers (군사/장사/태부/대장군/승상)
     local o = off(s, cmd.officer)
     if not o or o.status ~= "alive" or o.fid ~= fid then return err("아군 장수가 아닙니다") end
     if f.gold < 100 then return err("금 부족(100)") end
-    local post = cmd.post or (((o.def and o.def.war or 0) >= (o.def and o.def.int or 0)) and "대장군" or "승상")
+    local raw_post = cmd.post or (((o.def and o.def.war or 0) >= (o.def and o.def.int or 0)) and "대장군" or "승상")
+    local post = COURT_OFFICE_ALIAS[raw_post] or raw_post
     f.gold = f.gold - 100
     o.post = post
     o.loyal = math.min(100, o.loyal + 10)
     o.resent = math.max(0, (o.resent or 0) - 25)
     f.popularity = math.min(100, (f.popularity or 50) + 2)
+    -- Boost the officer's aligned court faction mood slightly
+    local cf = ensure_court_factions(f)
+    local o_fk = M.officer_court_faction(o)
+    if cf and cf[o_fk] then
+      cf[o_fk].mood = math.min(100, (cf[o_fk].mood or 50) + 6)
+    end
     local upset = 0
     for _, rv in ipairs(s.officers) do
       if rv.status == "alive" and rv.fid == fid and rv.id ~= o.id and rv.id ~= f.ruler and not rv.post then
@@ -1171,6 +1268,53 @@ function M.command(s, cmd)
     end
     log(s, string.format("[파벌] %s, %s 임명 (반발 %d명)", o.def.name, post, upset), "event")
     return ok(string.format("%s 임명 완료 (충성+10, 타 야심가 반발 %d명)", post, upset))
+
+  elseif t == "faction_demand" then
+    -- MC7: Accept or reject a court faction's demand
+    local fk = cmd.faction_key
+    local dec = cmd.decision or "accept"
+    local cf = ensure_court_factions(f)
+    local fdef = COURT_FACTIONS[fk]
+    if not fdef or not cf or not cf[fk] then
+      return err("알 수 없는 파벌: " .. tostring(fk))
+    end
+    local st = cf[fk]
+    local opp = cf[fdef.opp]
+    if dec == "accept" then
+      st.mood = math.min(100, (st.mood or 50) + 20)
+      if opp then opp.mood = math.max(0, (opp.mood or 50) - 10) end
+      f.popularity = math.min(100, (f.popularity or 50) + 3)
+      f.civil_war_risk = math.max(0, (f.civil_war_risk or 0) - 10)
+      if fk == "war" then
+        for _, c in ipairs(M.cities_of(s, fid)) do c.morale = math.min(100, (c.morale or 60) + 5) end
+      elseif fk == "peace" then
+        f.wear = math.max(0, (f.wear or 0) - 1)
+      elseif fk == "restore_han" then
+        f.legitimacy = math.min(100, (f.legitimacy or 60) + 4)
+      elseif fk == "pro_cao" then
+        f.gold = f.gold + 150
+      end
+      log(s, string.format("[조정] %s 요구 수용 (만족 %d)", fdef.label, st.mood), "event")
+      return ok(string.format("%s 요구 수용 (만족 %d)", fdef.label, st.mood))
+    else
+      st.mood = math.max(0, (st.mood or 50) - 22)
+      f.popularity = math.max(-20, (f.popularity or 50) - 6)
+      f.legitimacy = math.max(10, (f.legitimacy or 60) - 4)
+      local risk_add = (st.mood <= 15) and 25 or 10
+      f.civil_war_risk = math.min(100, (f.civil_war_risk or 0) + risk_add)
+      local extra = ""
+      if st.mood <= 15 then
+        for _, o in ipairs(s.officers) do
+          if o.status == "alive" and o.fid == fid and o.id ~= f.ruler and M.officer_court_faction(o) == fk then
+            o.resent = math.min(100, (o.resent or 0) + 15)
+            o.loyal = math.max(10, (o.loyal or 60) - 6)
+          end
+        end
+        extra = " · 내전 위험 급상승!"
+      end
+      log(s, string.format("[조정] %s 요구 거부 — 명망 하락 (내전위험 %d%%)%s", fdef.label, f.civil_war_risk, extra), "warn")
+      return ok(string.format("%s 요구 거부 (내전위험 %d%%)%s", fdef.label, f.civil_war_risk, extra))
+    end
 
   elseif t == "delegate" then
     -- M10: ROTK-3 style domestic delegation with officer trait & dialogue response
@@ -1458,20 +1602,21 @@ local function economy(s)
         c.dev_pts = math.min(200, (c.dev_pts or 0) + 4 + civ_bonus)
         if blds.shrine then has_shrine = true end
       end
-      -- M11 legitimacy drift: Luoyang (Emperor) or Shrine boosts legitimacy
+      -- M11 legitimacy drift + MC7 court office modifiers
+      local cmods = M.court_modifiers(s, fid)
       local emp_bonus = (s.cities.luoyang and s.cities.luoyang.fid == fid) and 1 or 0
-      f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + emp_bonus + (has_shrine and 1 or 0)))
+      f.legitimacy = math.max(10, math.min(100, (f.legitimacy or 60) + emp_bonus + (has_shrine and 1 or 0) + cmods.leg_drift))
       -- M13 popularity drift & opposition plot event when popularity <= 0
       local my_cities = M.cities_of(s, fid)
       local morale_sum = 0
       for _, c in ipairs(my_cities) do morale_sum = morale_sum + (c.morale or 60) end
       local avg_morale = (#my_cities > 0) and (morale_sum / #my_cities) or 60
-      local pop_drift = 0
+      local pop_drift = cmods.pop_drift
       if avg_morale >= 80 or has_shrine then pop_drift = pop_drift + 1 end
       if avg_morale < 40 then pop_drift = pop_drift - 2 end
       if (f.wear or 0) >= 4 then pop_drift = pop_drift - 1 end
       f.popularity = math.max(-20, math.min(100, (f.popularity or 50) + pop_drift))
-      f.gold = math.floor(f.gold + inc - upk)
+      f.gold = math.floor(f.gold + inc * cmods.income_mult - upk)
       if f.gold < 0 then
         for _, c in ipairs(my_cities) do
           c.troops = math.floor(c.troops * 0.92)
@@ -1556,6 +1701,9 @@ local function loyalty_tick(s)
       -- MC1: relation-based loyalty drift with ruler
       if ruler then
         drift = drift + M.relation_loyalty_mod(s, o, ruler.id)
+      end
+      if f then
+        drift = drift + (M.court_modifiers(s, o.fid).loyal_drift or 0)
       end
       o.loyal = math.max(10, math.min(100, o.loyal + drift))
       -- M13 faction resentment: unposted ambitious officers grow resentful
