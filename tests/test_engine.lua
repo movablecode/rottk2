@@ -263,4 +263,37 @@ local apr = E.command(ts1, { type = "appoint", officer = app_off.id, fid = "cao"
 assert(apr.ok and app_off.post ~= nil, "appoint failed: " .. tostring(apr.msg))
 print("M13 popularity/factions/chains OK (chain3=" .. chain3 .. ", trait_ch=" .. trait_ch .. ")")
 
+-- MC1: Officer relation graph (data/relations.lua, typed edges, modifiers, save/load, execution retaliation)
+assert(data.relations and data.relations.TYPES and data.relations.SEEDS, "data/relations.lua loaded")
+assert(#data.relations.SEEDS >= 40, "expected >= 40 relation seeds, got " .. #data.relations.SEEDS)
+local mc1_s = E.new(data, nil, { seed = 1001, player = "cao" })
+for i, sd in ipairs(data.relations.SEEDS) do
+  assert(E.off(mc1_s, sd.a), "missing officer a in seed #" .. i .. ": " .. tostring(sd.a))
+  assert(E.off(mc1_s, sd.b), "missing officer b in seed #" .. i .. ": " .. tostring(sd.b))
+  assert(data.relations.TYPES[sd.type], "unknown relation type in seed #" .. i .. ": " .. tostring(sd.type))
+end
+assert(E.has_relation_type(mc1_s, "liubei", "guanyu", "sworn_brother"), "liubei-guanyu sworn_brother")
+assert(E.has_relation_type(mc1_s, "caopi", "caozhi", "rival"), "caopi-caozhi rival")
+assert(E.has_relation_type(mc1_s, "yuantan", "yuanshang", "nemesis"), "yuantan-yuanshang nemesis")
+assert(E.get_relation(mc1_s, "yuantan", "yuanshang") <= -50, "yuantan-yuanshang score <= -50")
+assert(E.has_relation_type(mc1_s, "sunce", "sunquan", "sibling"), "sunce-sunquan sibling")
+local lb_rels = E.relations_of(mc1_s, "liubei")
+assert(#lb_rels >= 5, "liubei has >=5 relations, got " .. #lb_rels)
+assert(math.abs(lb_rels[1].score) >= math.abs(lb_rels[#lb_rels].score), "relations_of sorted by |score| desc")
+-- loyalty & defection modifiers
+assert(E.relation_loyalty_mod(mc1_s, E.off(mc1_s, "guanyu"), "liubei") > 0, "sworn brother loyalty bonus")
+assert(E.relation_defect_mod(mc1_s, E.off(mc1_s, "guanyu"), "liubei") < 0, "sworn brother defect resistance")
+-- save/load preserves rel_meta
+local mc1_str = E.save_str(mc1_s)
+local mc1_s2 = E.load_str(data, mc1_str)
+assert(E.has_relation_type(mc1_s2, "caopi", "caozhi", "rival"), "rel_meta preserved on save/load")
+-- executing captive angers sworn brother
+local gy = E.off(mc1_s, "guanyu")
+local old_rel = E.get_relation(mc1_s, "caocao", "liubei")
+gy.status = "captive"; gy.captor = "cao"; gy.orig_fid = "shu"
+local exr = E.command(mc1_s, { type = "fate", officer = "guanyu", fate = "execute", fid = "cao" })
+assert(exr.ok, "execute guanyu ok")
+assert(E.get_relation(mc1_s, "caocao", "liubei") < old_rel, "executing guanyu lowers caocao-liubei relation")
+print(string.format("MC1 relations OK (%d seeds, liubei rels=%d)", #data.relations.SEEDS, #lb_rels))
+
 print("ALL TESTS PASS")

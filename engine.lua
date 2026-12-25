@@ -48,6 +48,7 @@ function M.load_data(readfile, root)
   local ok_ext, ext_off = pcall(load_via, readfile, root .. "/data/officers_ext.lua")
   local ok_tr, traits_mod = pcall(load_via, readfile, root .. "/data/traits.lua")
   local ok_dg, dlg_mod = pcall(load_via, readfile, root .. "/data/dialogues.lua")
+  local ok_rl, rel_mod = pcall(load_via, readfile, root .. "/data/relations.lua")
   return {
     cities = load_via(readfile, root .. "/data/cities.lua"),
     scenario = load_via(readfile, root .. "/data/scenario189.lua"),
@@ -58,6 +59,7 @@ function M.load_data(readfile, root)
     end)(),
     traits = ok_tr and traits_mod or nil,
     dialogues = ok_dg and dlg_mod or nil,
+    relations = ok_rl and rel_mod or nil,
   }
 end
 
@@ -101,6 +103,16 @@ local function rel_key(a, b)
   return b .. "|" .. a
 end
 
+local function rel_types_def(s)
+  return (s and s.def and s.def.relations and s.def.relations.TYPES) or {}
+end
+
+function M.relation_type_label(s, rtype)
+  local defs = rel_types_def(s)
+  if defs[rtype] then return defs[rtype].label end
+  return tostring(rtype)
+end
+
 function M.get_relation(s, a, b)
   if not s or not s.relations or not a or not b or a == b then return 0 end
   return s.relations[rel_key(a, b)] or 0
@@ -115,6 +127,114 @@ function M.add_relation(s, a, b, delta)
   return v
 end
 
+function M.set_relation(s, a, b, val)
+  if not s or not a or not b or a == b then return 0 end
+  s.relations = s.relations or {}
+  local k = rel_key(a, b)
+  local v = math.max(-100, math.min(100, val or 0))
+  s.relations[k] = v
+  return v
+end
+
+function M.set_relation_type(s, a, b, rtype, note)
+  if not s or not a or not b or a == b or not rtype then return end
+  s.rel_meta = s.rel_meta or {}
+  local k = rel_key(a, b)
+  local meta = s.rel_meta[k]
+  if not meta then
+    meta = { types = {}, dir = {}, note = nil }
+    s.rel_meta[k] = meta
+  end
+  meta.types = meta.types or {}
+  meta.types[rtype] = true
+  local defs = rel_types_def(s)
+  if defs[rtype] and defs[rtype].sym == false then
+    meta.dir = meta.dir or {}
+    meta.dir[rtype] = { from = a, to = b }
+  end
+  if note and note ~= "" then meta.note = note end
+end
+
+function M.has_relation_type(s, a, b, rtype)
+  if not s or not s.rel_meta or not a or not b or a == b then return false end
+  local meta = s.rel_meta[rel_key(a, b)]
+  return meta and meta.types and meta.types[rtype] == true or false
+end
+
+function M.get_relation_info(s, a, b)
+  if not s or not a or not b or a == b then
+    return { score = 0, label = "보통", types = {}, type_labels = {}, note = nil }
+  end
+  local k = rel_key(a, b)
+  local score = (s.relations and s.relations[k]) or 0
+  local meta = s.rel_meta and s.rel_meta[k]
+  local types, type_labels = {}, {}
+  if meta and meta.types then
+    for t, on in pairs(meta.types) do
+      if on then
+        types[#types + 1] = t
+        type_labels[#type_labels + 1] = M.relation_type_label(s, t)
+      end
+    end
+    table.sort(types)
+    table.sort(type_labels)
+  end
+  return {
+    score = score,
+    label = M.relation_label(score),
+    types = types,
+    type_labels = type_labels,
+    note = meta and meta.note or nil,
+    dir = meta and meta.dir or nil,
+  }
+end
+
+function M.relations_of(s, oid)
+  local out = {}
+  if not s or not oid then return out end
+  local seen = {}
+  local prefix1 = oid .. "|"
+  local suffix1 = "|" .. oid
+  local function add_entry(k)
+    if seen[k] then return end
+    local other = nil
+    if k:sub(1, #prefix1) == prefix1 then
+      other = k:sub(#prefix1 + 1)
+    elseif k:sub(-#suffix1) == suffix1 then
+      other = k:sub(1, #k - #suffix1)
+    end
+    if not other or other == "" or other == oid then return end
+    seen[k] = true
+    local info = M.get_relation_info(s, oid, other)
+    if info.score ~= 0 or #info.types > 0 then
+      local oobj = off(s, other)
+      out[#out + 1] = {
+        other = other,
+        name = (oobj and oobj.def and oobj.def.name) or other,
+        fid = oobj and oobj.fid or nil,
+        status = oobj and oobj.status or "unknown",
+        score = info.score,
+        label = info.label,
+        types = info.types,
+        type_labels = info.type_labels,
+        note = info.note,
+      }
+    end
+  end
+  if s.relations then
+    for k in pairs(s.relations) do add_entry(k) end
+  end
+  if s.rel_meta then
+    for k in pairs(s.rel_meta) do add_entry(k) end
+  end
+  table.sort(out, function(x, y)
+    local ax, ay = math.abs(x.score), math.abs(y.score)
+    if ax ~= ay then return ax > ay end
+    return x.other < y.other
+  end)
+  return out
+end
+
 function M.relation_label(val)
   if val >= 60 then return "의형제·연모"
   elseif val >= 30 then return "우호"
@@ -122,6 +242,43 @@ function M.relation_label(val)
   elseif val <= -50 then return "숙적"
   elseif val <= -20 then return "라이벌"
   else return "보통" end
+end
+
+function M.relation_loyalty_mod(s, o, ruler_id)
+  if not s or not o or not ruler_id or o.id == ruler_id then return 0 end
+  local info = M.get_relation_info(s, o.id, ruler_id)
+  local mod = 0
+  if info.score >= 70 then mod = mod + 2
+  elseif info.score >= 35 then mod = mod + 1
+  elseif info.score <= -50 then mod = mod - 3
+  elseif info.score <= -25 then mod = mod - 1 end
+  local defs = rel_types_def(s)
+  for _, t in ipairs(info.types) do
+    if defs[t] and defs[t].loyal then mod = mod + math.floor(defs[t].loyal * 0.5) end
+  end
+  return mod
+end
+
+function M.relation_defect_mod(s, o, ruler_id)
+  if not s or not o or not ruler_id or o.id == ruler_id then return 0 end
+  local info = M.get_relation_info(s, o.id, ruler_id)
+  local mod = 0
+  if info.score >= 75 then mod = mod - 0.15
+  elseif info.score >= 40 then mod = mod - 0.06
+  elseif info.score <= -50 then mod = mod + 0.14
+  elseif info.score <= -25 then mod = mod + 0.05 end
+  local defs = rel_types_def(s)
+  for _, t in ipairs(info.types) do
+    if defs[t] and defs[t].defect then mod = mod + defs[t].defect end
+  end
+  if o.city then
+    for _, ally in ipairs(M.officers_of(s, o.city)) do
+      if ally.id ~= o.id and M.has_relation_type(s, o.id, ally.id, "nemesis") then
+        mod = mod + 0.08
+      end
+    end
+  end
+  return mod
 end
 
 local BUILDING_COST = { market = 250, hospital = 220, barracks = 280, shrine = 300, civil = 260 }
@@ -145,16 +302,23 @@ end
 -- CK-style relation cooperation multiplier among stationed allies in a city
 local function city_relation_mult(s, cid, focal_id)
   if not s or not cid or not focal_id then return 1.0 end
+  local defs = rel_types_def(s)
   local bonus = 0
   for _, o in ipairs(M.officers_of(s, cid)) do
     if o.id ~= focal_id then
-      local rel = M.get_relation(s, focal_id, o.id)
+      local info = M.get_relation_info(s, focal_id, o.id)
+      local rel = info.score
       if rel >= 60 then bonus = bonus + 0.04
       elseif rel >= 30 then bonus = bonus + 0.02
       elseif rel <= -40 then bonus = bonus - 0.03 end
+      for _, t in ipairs(info.types) do
+        if defs[t] and defs[t].battle then
+          bonus = bonus + defs[t].battle * 0.5
+        end
+      end
     end
   end
-  if bonus > 0.12 then bonus = 0.12 elseif bonus < -0.06 then bonus = -0.06 end
+  if bonus > 0.16 then bonus = 0.16 elseif bonus < -0.10 then bonus = -0.10 end
   return 1.0 + bonus
 end
 M.city_relation_mult = city_relation_mult
@@ -175,7 +339,7 @@ function M.new(data, scenario_id, opts)
     def = data,
     factions = {}, cities = {}, officers = {},
     log = {}, fired_events = {}, fired_scenes = {},
-    pending_dialogue = nil, relations = {}, action_points = {},
+    pending_dialogue = nil, relations = {}, rel_meta = {}, action_points = {},
   }
 
   for cid, owner in pairs(sc.cities) do
@@ -227,15 +391,28 @@ function M.new(data, scenario_id, opts)
     if o.city and not s.cities[o.city] then o.city = nil; o.fid = nil; o.loyal = 60 end
   end
 
-  -- Seed iconic CK-style starting relationships
-  M.add_relation(s, "liubei", "guanyu", 85)
-  M.add_relation(s, "liubei", "zhangfei", 85)
-  M.add_relation(s, "guanyu", "zhangfei", 80)
-  M.add_relation(s, "caocao", "liubei", -25)
-  M.add_relation(s, "zhugeliang", "simayi", -45)
-  M.add_relation(s, "zhouyu", "zhugeliang", -20)
-  M.add_relation(s, "sunce", "zhouyu", 80)
-  M.add_relation(s, "lubu", "dongzhuo", -30)
+  -- Seed iconic CK-style starting relationships from data/relations.lua
+  if data.relations and data.relations.SEEDS then
+    for _, sd in ipairs(data.relations.SEEDS) do
+      if off(s, sd.a) and off(s, sd.b) then
+        if sd.val and M.get_relation(s, sd.a, sd.b) == 0 then
+          M.set_relation(s, sd.a, sd.b, sd.val)
+        end
+        if sd.type then
+          M.set_relation_type(s, sd.a, sd.b, sd.type, sd.note)
+        end
+      end
+    end
+  else
+    M.add_relation(s, "liubei", "guanyu", 85)
+    M.add_relation(s, "liubei", "zhangfei", 85)
+    M.add_relation(s, "guanyu", "zhangfei", 80)
+    M.add_relation(s, "caocao", "liubei", -25)
+    M.add_relation(s, "zhugeliang", "simayi", -45)
+    M.add_relation(s, "zhouyu", "zhugeliang", -20)
+    M.add_relation(s, "sunce", "zhouyu", 80)
+    M.add_relation(s, "lubu", "dongzhuo", -30)
+  end
   -- Emergent deterministic trait-based intra-faction friendships & rivalries
   for _, o1 in ipairs(s.officers) do
     if o1.fid and o1.traits then
@@ -730,6 +907,21 @@ function M.command(s, cmd)
     elseif cmd.fate == "execute" then
       o.status = "dead"; o.captor = nil
       log(s, o.def.name .. " 처형 — 타 세력 충성 하락", "event")
+      local ruler_id = f.ruler
+      -- MC1: executing an officer angers their sworn brothers, kin, friends, and spouse
+      for _, rel in ipairs(M.relations_of(s, o.id)) do
+        local kin_or_bond = false
+        for _, rt in ipairs(rel.types) do
+          if rt == "sworn_brother" or rt == "parent_child" or rt == "sibling" or rt == "spouse" or rt == "friend" then
+            kin_or_bond = true; break
+          end
+        end
+        if kin_or_bond and ruler_id and rel.other ~= ruler_id then
+          local drop = (rel.score >= 75) and -45 or -25
+          M.add_relation(s, ruler_id, rel.other, drop)
+          if drop <= -45 then M.set_relation_type(s, ruler_id, rel.other, "nemesis", "처형의 원한") end
+        end
+      end
       for _, x in ipairs(s.officers) do
         if x.status == "alive" and x.fid ~= fid and x.fid then x.loyal = x.loyal + 2 end
       end
@@ -926,14 +1118,18 @@ local function loyalty_tick(s)
         drift = drift + 1
       end
       if s.player_fid == o.fid then drift = drift + 1 end
+      -- MC1: relation-based loyalty drift with ruler
+      if ruler then
+        drift = drift + M.relation_loyalty_mod(s, o, ruler.id)
+      end
       o.loyal = math.max(10, math.min(100, o.loyal + drift))
       -- M13 faction resentment: unposted ambitious officers grow resentful
       if o.id ~= f.ruler and not o.post and o_amb >= 8 then
         o.resent = math.min(100, (o.resent or 0) + (((f.popularity or 50) < 50) and 2 or 1))
       end
-      -- M7 trait effect: high caution resists impulsive defection
-      local defect_p = 0.30 - ((o_cau - 6) * 0.03)
-      if defect_p < 0.08 then defect_p = 0.08 end
+      -- M7 trait effect + MC1 relation defection modifier
+      local defect_p = 0.30 - ((o_cau - 6) * 0.03) + (ruler and M.relation_defect_mod(s, o, ruler.id) or 0)
+      if defect_p < 0.04 then defect_p = 0.04 elseif defect_p > 0.75 then defect_p = 0.75 end
       local resent_defect = ((o.resent or 0) >= 60 and o_amb >= 8 and o.id ~= f.ruler)
       if (o.loyal <= 35 and rnd(s) < defect_p) or (resent_defect and rnd(s) < 0.35) then
         local best_fid

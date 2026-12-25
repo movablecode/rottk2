@@ -22,6 +22,7 @@ local G = {
   sel = 1, sel_list = {},  -- selected index / visible city list (ids)
   det_offs = {},           -- officers currently shown in city detail panel
   inspect_oid = nil,       -- officer id when mode == "inspect"
+  inspect_tab = "stat",    -- "stat" | "rel" (MC1 relation tab)
   atk_from = nil, atk_list = {}, atk_sel = 1,
   dip_list = {}, dip_sel = 1,
   msg = "",
@@ -55,6 +56,7 @@ local function data()
       events = (function() local ok, t = pcall(require, "data.events"); return ok and t or {} end)(),
       traits = (function() local ok, t = pcall(require, "data.traits"); return ok and t or nil end)(),
       dialogues = (function() local ok, t = pcall(require, "data.dialogues"); return ok and t or nil end)(),
+      relations = (function() local ok, t = pcall(require, "data.relations"); return ok and t or nil end)(),
     }
   end
   return G.data
@@ -689,21 +691,24 @@ local function draw_inspect_px()
     end
 
     -- Stat bars aligned vertically to the cell rows drawn by draw_inspect()
-    local stats = {
-      { val = d.ldr or 0, col = "#5aa0dc" },
-      { val = d.war or 0, col = "#f06e6e" },
-      { val = d.int or 0, col = "#6ef0c8" },
-      { val = d.pol or 0, col = "#e5c07b" },
-      { val = d.chr or 0, col = "#d2a8ff" },
-    }
-    local bar_h = math.max(10, math.min(18, math.floor(g.CH * 0.65)))
-    for i = 1, #stats do
-      local st = stats[i]
-      local row = g.bar_row0 + (i - 1) * g.row_step
-      local yy = math.floor((row - 1) * g.CH + (g.CH - bar_h) * 0.5)
-      pcall(px.fill_round_rect, g.bar_x, yy, g.bar_w, bar_h, 4, "#252936")
-      local fill_w = math.max(4, math.floor(g.bar_w * math.min(100, math.max(0, st.val)) / 100))
-      pcall(px.fill_round_rect, g.bar_x, yy, fill_w, bar_h, 4, st.col)
+    -- MC1: only draw stat bars on the "stat" tab; on "rel" tab draw relation score bars
+    if (G.inspect_tab or "stat") ~= "rel" then
+      local stats = {
+        { val = d.ldr or 0, col = "#5aa0dc" },
+        { val = d.war or 0, col = "#f06e6e" },
+        { val = d.int or 0, col = "#6ef0c8" },
+        { val = d.pol or 0, col = "#e5c07b" },
+        { val = d.chr or 0, col = "#d2a8ff" },
+      }
+      local bar_h = math.max(10, math.min(18, math.floor(g.CH * 0.65)))
+      for i = 1, #stats do
+        local st = stats[i]
+        local row = g.bar_row0 + (i - 1) * g.row_step
+        local yy = math.floor((row - 1) * g.CH + (g.CH - bar_h) * 0.5)
+        pcall(px.fill_round_rect, g.bar_x, yy, g.bar_w, bar_h, 4, "#252936")
+        local fill_w = math.max(4, math.floor(g.bar_w * math.min(100, math.max(0, st.val)) / 100))
+        pcall(px.fill_round_rect, g.bar_x, yy, fill_w, bar_h, 4, st.col)
+      end
     end
 
     -- Footer divider line
@@ -991,51 +996,95 @@ local function draw_inspect()
   local wound_str = (o.wound and o.wound > 0) and ("부상 " .. o.wound .. "턴") or "건강"
   local status_str = (o.status == "alive") and "활동" or tostring(o.status or "미상")
 
+  local tab = G.inspect_tab or "stat"
+  local tab_hdr = (tab == "rel") and "  [능력]  ▸관계◂" or "  ▸능력◂  [관계]"
+  local rels = (engine.relations_of and engine.relations_of(s, o.id)) or {}
+
   if G.px_on then
     local pw = G.last_pw or (G.cols * 9)
     local ph = G.last_ph or (G.rows * 20)
     local g = inspect_geom(pw, ph, G.cols, G.rows)
     local max_hdr = math.max(10, G.cols - g.header_col - 1)
     local max_info = math.max(10, G.cols - g.info_col - 1)
-    put(g.header_row, g.header_col, BOLD .. GOLD .. clip((d.name or o.id) .. zi_str .. " — 장수 상세", max_hdr) .. RESET)
+    put(g.header_row, g.header_col, BOLD .. GOLD .. clip((d.name or o.id) .. zi_str .. " — 장수 상세" .. tab_hdr, max_hdr) .. RESET)
     put(g.info_row, g.info_col, fcol .. clip(string.format("%s세력 · %s · %s", fname, cname, status_str), max_info) .. RESET)
     put(g.info_row + 1, g.info_col, WHITE .. clip(string.format("나이 %s · 충성 %d · 공적 %d · %s", age_str, o.loyal or 0, o.xp or 0, wound_str), max_info) .. RESET)
-    local tr = o.traits
-    if tr then
-      local tr_str = string.format("야심%d 무용%d 책략%d 인덕%d 낭만%d 신중%d",
-        tr.ambition or 6, tr.valour or 6, tr.cunning or 6, tr.benevolence or 6, tr.romantic or 6, tr.caution or 6)
-      put(g.info_row + 2, g.info_col, GOLD .. clip(tr_str, max_info) .. RESET)
+    if tab == "rel" then
+      local pos_n, neg_n = 0, 0
+      for _, rl in ipairs(rels) do
+        if rl.score > 0 then pos_n = pos_n + 1 elseif rl.score < 0 then neg_n = neg_n + 1 end
+      end
+      put(g.info_row + 2, g.info_col, GOLD .. clip(string.format("인물 관계 총 %d명 (우호 %d · 적대 %d)", #rels, pos_n, neg_n), max_info) .. RESET)
+      local max_rows = math.max(3, g.footer_row - (g.info_row + 4))
+      if #rels == 0 then
+        put(g.info_row + 4, g.info_col, DIM .. "등록된 특별 관계가 없습니다." .. RESET)
+      else
+        for i = 1, math.min(#rels, max_rows) do
+          local rl = rels[i]
+          local scol = (rl.score >= 30) and OKC or ((rl.score <= -20) and WARN or WHITE)
+          local ttag = (#rl.type_labels > 0) and ("[" .. table.concat(rl.type_labels, "·") .. "]") or ("[" .. rl.label .. "]")
+          local note_s = rl.note and (" — " .. rl.note) or ""
+          local line = string.format("%s %s %+d%s", rl.name, ttag, rl.score, note_s)
+          put(g.info_row + 3 + i, g.info_col, scol .. clip(line, max_info) .. RESET)
+        end
+      end
     else
-      put(g.info_row + 2, g.info_col, DIM .. clip(officer_profile(o, s), max_info) .. RESET)
+      local tr = o.traits
+      if tr then
+        local tr_str = string.format("야심%d 무용%d 책략%d 인덕%d 낭만%d 신중%d",
+          tr.ambition or 6, tr.valour or 6, tr.cunning or 6, tr.benevolence or 6, tr.romantic or 6, tr.caution or 6)
+        put(g.info_row + 2, g.info_col, GOLD .. clip(tr_str, max_info) .. RESET)
+      else
+        put(g.info_row + 2, g.info_col, DIM .. clip(officer_profile(o, s), max_info) .. RESET)
+      end
+      local stats = {
+        { label = "통솔", val = d.ldr or 0 },
+        { label = "무력", val = d.war or 0 },
+        { label = "지력", val = d.int or 0 },
+        { label = "정치", val = d.pol or 0 },
+        { label = "매력", val = d.chr or 0 },
+      }
+      for i = 1, #stats do
+        local st = stats[i]
+        local row = g.bar_row0 + (i - 1) * g.row_step
+        put(row, g.info_col, WHITE .. st.label .. RESET)
+        put(row, g.val_col, BOLD .. WHITE .. string.format("%3d", st.val) .. RESET)
+      end
     end
-    local stats = {
-      { label = "통솔", val = d.ldr or 0 },
-      { label = "무력", val = d.war or 0 },
-      { label = "지력", val = d.int or 0 },
-      { label = "정치", val = d.pol or 0 },
-      { label = "매력", val = d.chr or 0 },
-    }
-    for i = 1, #stats do
-      local st = stats[i]
-      local row = g.bar_row0 + (i - 1) * g.row_step
-      put(row, g.info_col, WHITE .. st.label .. RESET)
-      put(row, g.val_col, BOLD .. WHITE .. string.format("%3d", st.val) .. RESET)
-    end
-    put(g.footer_row, g.header_col, DIM .. clip("[↑↓/jk] 이전·다음  [ESC/Enter/클릭] 닫기  [Q] 종료", max_hdr) .. RESET)
+    put(g.footer_row, g.header_col, DIM .. clip("[Tab/R] 능력·관계 탭  [↑↓/jk] 이전·다음  [ESC/Enter/클릭] 닫기  [Q] 종료", max_hdr) .. RESET)
     return
   end
 
   draw_common_head()
-  put(4, 4, BOLD .. GOLD .. "장수 상세 — " .. (d.name or o.id) .. zi_str .. RESET)
+  put(4, 4, BOLD .. GOLD .. "장수 상세 — " .. (d.name or o.id) .. zi_str .. tab_hdr .. RESET)
   put(6, 4, fcol .. "소속: " .. fname .. "세력" .. RESET .. "   거처: " .. cname .. "   상태: " .. tostring(o.status or "alive"))
   put(7, 4, WHITE .. string.format("나이: %s   충성도: %d   공적: %d   컨디션: %s", age_str, o.loyal or 0, o.xp or 0, wound_str) .. RESET)
-  put(9, 4, DIM .. officer_profile(o, s) .. RESET)
-  put(11, 4, string.format("통솔 %3d  %s", d.ldr or 0, stat_bar_ascii(d.ldr, 20)))
-  put(12, 4, string.format("무력 %3d  %s", d.war or 0, stat_bar_ascii(d.war, 20)))
-  put(13, 4, string.format("지력 %3d  %s", d.int or 0, stat_bar_ascii(d.int, 20)))
-  put(14, 4, string.format("정치 %3d  %s", d.pol or 0, stat_bar_ascii(d.pol, 20)))
-  put(15, 4, string.format("매력 %3d  %s", d.chr or 0, stat_bar_ascii(d.chr, 20)))
-  put(18, 4, DIM .. "[↑↓/jk] 이전·다음 장수   [ESC/Enter/클릭] 닫기   [Q] 종료" .. RESET)
+  if tab == "rel" then
+    local pos_n, neg_n = 0, 0
+    for _, rl in ipairs(rels) do
+      if rl.score > 0 then pos_n = pos_n + 1 elseif rl.score < 0 then neg_n = neg_n + 1 end
+    end
+    put(9, 4, GOLD .. string.format("인물 관계 총 %d명 (우호 %d · 적대 %d)", #rels, pos_n, neg_n) .. RESET)
+    if #rels == 0 then
+      put(11, 4, DIM .. "등록된 특별 관계가 없습니다." .. RESET)
+    else
+      for i = 1, math.min(#rels, 8) do
+        local rl = rels[i]
+        local scol = (rl.score >= 30) and OKC or ((rl.score <= -20) and WARN or WHITE)
+        local ttag = (#rl.type_labels > 0) and ("[" .. table.concat(rl.type_labels, "·") .. "]") or ("[" .. rl.label .. "]")
+        local note_s = rl.note and (" — " .. rl.note) or ""
+        put(10 + i, 4, scol .. string.format("%s %s %+d%s", rl.name, ttag, rl.score, note_s) .. RESET)
+      end
+    end
+  else
+    put(9, 4, DIM .. officer_profile(o, s) .. RESET)
+    put(11, 4, string.format("통솔 %3d  %s", d.ldr or 0, stat_bar_ascii(d.ldr, 20)))
+    put(12, 4, string.format("무력 %3d  %s", d.war or 0, stat_bar_ascii(d.war, 20)))
+    put(13, 4, string.format("지력 %3d  %s", d.int or 0, stat_bar_ascii(d.int, 20)))
+    put(14, 4, string.format("정치 %3d  %s", d.pol or 0, stat_bar_ascii(d.pol, 20)))
+    put(15, 4, string.format("매력 %3d  %s", d.chr or 0, stat_bar_ascii(d.chr, 20)))
+  end
+  put(19, 4, DIM .. "[Tab/R] 능력·관계 탭   [↑↓/jk] 이전·다음 장수   [ESC/Enter/클릭] 닫기   [Q] 종료" .. RESET)
 end
 
 local function draw_dialogue_cell()
@@ -1375,6 +1424,8 @@ local function on_key(k, c)
   if G.mode == "inspect" then
     if k == "esc" or k == "enter" or (k == "char" and (c == "i" or c == "I")) then
       G.mode = "play"
+    elseif k == "tab" or (k == "char" and (c == "r" or c == "R")) then
+      G.inspect_tab = (G.inspect_tab == "rel") and "stat" or "rel"
     elseif k == "char" and (c == "q" or c == "Q") then
       G.prev_mode = "inspect"; G.mode = "quit_confirm"
     elseif k == "up" or (k == "char" and c == "k") then
