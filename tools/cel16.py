@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Cel-style source PNG -> game portrait tile: 96x144, 16 colors, ED dither 0.35.
+"""Cel-style source PNG -> game portrait tiles (16 colors, ED dither 0.35).
 
-Usage: cel16.py SRC.png OUT.png [--disp DISP.png]   # --disp: 3x nearest preview
+Usage:
+  cel16.py SRC.png OUT.png                        # 144x216 (data/portraits)
+  cel16.py SRC.png OUT.png LG.png                 # + 288x432 (data/portraits_lg)
+  cel16.py SRC.png OUT.png [--size 96x144] [--disp DISP.png]
+    --size WxH: override tile size (LG.png implies 288x432 as second output)
+    --disp: 3x nearest preview of the main tile
 Pipeline (validated 2026-12-25, style FINAL):
-  LANCZOS 96x144 -> Unsharp -> quantize 16 MEDIANCUT (no dither) ->
-  manual Floyd error-diffusion strength 0.35 against the 16-color palette.
+  center-crop 2:3 -> LANCZOS resize -> Unsharp -> quantize 16 MEDIANCUT
+  (no dither) -> manual Floyd error-diffusion strength 0.35 vs 16-color palette.
 """
 import sys
 from PIL import Image, ImageFilter
 
-W, H = 96, 144
 ED_STRENGTH = 0.35
 
 
-def to_tile(src_path: str) -> Image.Image:
+def to_tile(src_path: str, W: int, H: int) -> Image.Image:
     im = Image.open(src_path).convert("RGB")
     # center-crop to 2:3 then downscale
     w, h = im.size
@@ -70,11 +74,21 @@ def main():
     args = sys.argv[1:]
     if len(args) < 2:
         sys.exit(__doc__)
-    tile = to_tile(args[0])
-    tile.save(args[1])
+    src = args[0]
+    out = args[1]
+    size = (144, 216)
+    if "--size" in args:
+        s = args[args.index("--size") + 1]
+        size = tuple(int(v) for v in s.lower().split("x"))
+    tile = to_tile(src, size[0], size[1])
+    tile.save(out)
+    # second positional = lg output (288x432)
+    positional = [a for i, a in enumerate(args) if i >= 2 and not a.startswith("--") and args[i - 1] not in ("--size", "--disp")]
+    if len(positional) >= 1:
+        to_tile(src, 288, 432).save(positional[0])
     if "--disp" in args:
         d = args[args.index("--disp") + 1]
-        tile.resize((W * 3, H * 3), Image.NEAREST).convert("RGB").save(d)
+        tile.resize((size[0] * 3, size[1] * 3), Image.NEAREST).convert("RGB").save(d)
 
 
 if __name__ == "__main__":
