@@ -515,6 +515,103 @@ M.CHAR_LINES = {
     battle  = { "팔문금쇄진의 허점을 꿰뚫으면 승산이 있습니다.", "방심은 패배의 첫걸음입니다." },
     idle    = { "어머니께서 평안하실지 밤마다 걱정이 앞섭니다...", "지혜란 때로 침묵할 줄 아는 용기이기도 합니다." },
   },
+  -- v0.9.1 expanded famous officer voice sets (total 20 officers)
+  xunyu = {
+    farm    = { "왕좌의 기초는 백성의 배부름에서 시작됩니다.", "둔전과 수리를 함께 챙겨야 흉년을 버팁니다." },
+    trade   = { "명분 있는 재정이라야 천하 선비의 마음을 얻습니다.", "사치를 경계하고 공익을 앞세우십시오." },
+    recruit = { "충의와 기율을 갖춘 군사가 천 명의 오합지졸을 이깁니다.", "병사에게 예를 보이면 사기가 절로 오릅니다." },
+    fortify = { "수도를 단단히 지켜 조정의 권위를 보존해야 합니다.", "후방이 안정되어야 전방도 힘을 냅니다." },
+    search  = { "곽가와 순유 같은 영재를 더 추천하겠습니다.", "천하의 인재가 모일 수 있는 도량을 보이십시오." },
+    battle  = { "대의에 부합하는 출진이라면 승리는 따릅니다.", "전투 뒤의 민심 수습도 미리 계획하십시오." },
+    idle    = { "한실의 명분이 곧 우리 군의 가장 큰 방패입니다.", "초심을 잃지 않는 것이 가장 어려운 법입니다." },
+  },
+  guojia = {
+    farm    = { "곳간은 차 있으면 족하오. 남는 힘은 계책에 쓰시지요.", "전쟁을 빨리 끝내는 것이 최고의 절약입니다." },
+    trade   = { "물자가 도는 길목에 정보도 함께 흐르는 법이지요.", "상인 하나가 척후 열 명 몫을 하기도 합니다." },
+    recruit = { "병력 수에 매달리지 마십시오. 기습할 정예만 넉넉하면 됩니다.", "사기가 충천한 소수가 흔들리는 대군을 꺾습니다." },
+    fortify = { "성벽은 시간을 벌어 줄 뿐, 승부는 밖에서 결판납니다.", "허점을 일부러 열어 두는 것도 계책입니다." },
+    search  = { "기이한 재주를 지닌 벗을 몇 명 알고 있습니다.", "틀에 박히지 않은 선비를 눈여겨보십시오." },
+    battle  = { "십승십패의 이치를 헤아리니 이미 승산이 보입니다!", "과감하게 치고 들어가 상대의 틈을 가르십시오!" },
+    idle    = { "건강이 허락하는 날까지 주공의 패업을 돕겠습니다.", "술 한 잔과 바둑 한 판이면 머리가 맑아지지요." },
+  },
+  machao = {
+    farm    = { "서량의 들판이 그리워지는구나. 튼튼히 갈아 두라!", "말 먹일 꼴이 넉넉해야 기병이 달린다." },
+    trade   = { "서역의 준마와 무구를 들여와야 군세가 강해진다.", "거래는 공정하고 시원하게 끝내라!" },
+    recruit = { "금마초의 이름 아래 모인 용사들은 두려움을 모른다!", "말 타고 창을 쓸 줄 아는 자들을 뽑아라." },
+    fortify = { "성채도 좋지만, 성 밖으로 달려 나가는 기세가 더 강하다.", "방비는 빈틈없이 해 두지." },
+    search  = { "사내답고 용맹한 호걸이 있으면 내 앞에 세워라!", "배신하지 않을 의리 있는 자를 데려와라." },
+    battle  = { "서량의 금마초가 왔다! 앞길을 가로막지 마라!", "창끝이 번개처럼 적진을 뚫을 것이다!" },
+    idle    = { "아버지의 원한은 아직 잊지 않았다...", "광활한 초원을 마음껏 달리고 싶구나." },
+  },
+  huangzhong = {
+    farm    = { "늙었어도 곡식 가꾸는 손놀림은 아직 단단하오.", "후방이 든든해야 노장도 칼을 휘두르지." },
+    trade   = { "활시위와 화살촉부터 넉넉히 챙겨 두시오.", "쓸데없는 사치는 물리치고 실속을 보시오." },
+    recruit = { "나이가 많다고 업신여기지 마오. 정예를 길러 보이리다!", "규율을 지키는 병사만이 끝까지 살아남소." },
+    fortify = { "고지대를 선점하고 성벽을 굳혀야 활이 빛을 보오.", "오랜 경험으로 빈틈을 찾아 보강하겠소." },
+    search  = { "묵묵히 실력을 닦은 노련한 인재도 많소이다.", "겉모습보다 마음의 단단함을 보시오." },
+    battle  = { "이 백발의 활시위가 아직 꺾이지 않았음을 보여 주마!", "백 보 밖에서도 적장의 투구를 꿰뚫어 주지!" },
+    idle    = { "나이 탓하며 뒤로 물러설 생각은 추호도 없소.", "오늘도 활시위를 열 번 당겨 몸을 풀었소." },
+  },
+  luxun = {
+    farm    = { "농사와 수리를 함께 다스려야 오랜 전쟁을 버팁니다.", "묵묵히 백성을 돌보는 것이 명장의 기본입니다." },
+    trade   = { "강줄기를 따라 상업을 키우면 재정이 저절로 두터워집니다.", "균형 잡힌 교역이 강동의 생명선입니다." },
+    recruit = { "병사의 피로를 먼저 살핀 뒤 천천히 정예화하십시오.", "급하게 모은 군사는 불길 하나에 흩어집니다." },
+    fortify = { "험준한 지형을 살려 얇지만 단단한 방어선을 세우겠습니다.", "적을 끌어들여 지치게 하는 것이 상책입니다." },
+    search  = { "젊고 겸손한 선비 가운데 큰 재목이 숨어 있습니다.", "명성보다 실질적인 역량을 살피십시오." },
+    battle  = { "적이 오만해져 숲에 진을 쳤으니, 이제 불을 놓을 때입니다.", "냉정하게 기다리면 기회는 반드시 옵니다." },
+    idle    = { "겉으로 드러내지 않아도 천하의 흐름은 읽히고 있습니다.", "조용히 책을 읽으며 다음 수를 준비합니다." },
+  },
+  ganning = {
+    farm    = { "크하, 내게 농사를? 좋다, 시원하게 끝내 버리지!", "배를 채워야 강 위에서도 기운이 나지." },
+    trade   = { "장강 물길은 내가 손바닥처럼 꿰고 있소!", "좋은 물건과 좋은 배를 거래해 두시오." },
+    recruit = { "겁 없는 녀석들만 데려와라! 백 기면 적진 만 명도 뚫는다!", "사내라면 한 번쯤 큰 판을 벌여야지!" },
+    fortify = { "강가의 목책과 수채를 튼튼히 세워 두마.", "방울 소리가 울리면 적이 밤잠도 못 잘 거다!" },
+    search  = { "패기 넘치는 물귀신 같은 녀석들이 있으면 부르시오!", "의리 있는 친구는 언제나 환영이오." },
+    battle  = { "금령의 방울 소리 들리느냐! 감녕이 적진을 가른다!", "야습으로 단숨에 적의 기세를 꺾어 주마!" },
+    idle    = { "오늘 밤 달빛이 좋구나. 물길이라도 한 바퀴 돌까!", "방울 하나만 울려도 기분이 상쾌해지는군." },
+  },
+  jiangwei = {
+    farm    = { "북벌을 이어 가려면 둔전의 뿌리가 흔들려선 안 됩니다.", "승상께서 남기신 뜻대로 농정을 꼼꼼히 챙기겠습니다." },
+    trade   = { "서촉의 물산을 유통해 군비를 차근차근 채우겠습니다.", "재정이 투명해야 백성이 원망하지 않습니다." },
+    recruit = { "문무를 겸비한 정예 병력을 키워 반드시 중원을 되찾겠습니다.", "조련과 규율을 늦추지 않겠습니다." },
+    fortify = { "험한 고개 하나만 지켜도 대군을 막아 낼 수 있습니다.", "성벽과 봉수를 꼼꼼히 점검했습니다." },
+    search  = { "뜻을 함께할 젊은 장수와 책사를 널리 찾겠습니다.", "한실의 불씨를 지킬 인재가 필요합니다." },
+    battle  = { "승상의 병법 스물네 편이 지금 내 가슴에 살아 있습니다!", "어려운 전황일수록 한 걸음 더 나아가겠습니다!" },
+    idle    = { "밤하늘의 별을 볼 때마다 승상의 얼굴이 떠오릅니다.", "아직 끝난 싸움이 아닙니다." },
+  },
+  zhangliao = {
+    farm    = { "둔전을 튼튼히 해 두어야 먼 전선에서도 흔들리지 않는다.", "백성의 수고를 헛되이 하지 마라." },
+    trade   = { "물자를 엄격히 관리해 군량과 무기를 넉넉히 유지하라.", "정당한 상거래는 언제나 장려할 만하다." },
+    recruit = { "장료와 함께라면 소수로도 대군을 떨게 할 수 있다!", "담력과 규율을 함께 갖춘 병사를 선발하겠다." },
+    fortify = { "합비의 성문을 지키듯, 한 치도 물러서지 않겠다.", "수비하면서도 언제든 역공할 준비를 갖춰라." },
+    search  = { "용기와 절개를 겸비한 무장이 있다면 천거해라.", "실력을 갖춘 자라면 출신을 따지지 않는다." },
+    battle  = { "장료가 왔다! 울던 아이도 울음을 그치리라!", "적의 선봉을 베어 전군의 기세를 끌어올리자!" },
+    idle    = { "관우와의 신의는 평생 잊지 않을 것이다.", "평온할수록 칼날을 더욱 날카롭게 갈아 둔다." },
+  },
+}
+
+-- v0.9.1 Trait-driven random monologues (6 axes)
+M.TRAIT_MONOLOGUES = {
+  ambition    = { "더 큰 무대가 기다리고 있소. 언제까지 이 자리에 머무를 수는 없지.", "천하의 흐름은 대담하게 쥐는 자에게 기울게 마련이오." },
+  valour      = { "몸이 근질근질하구나! 언제쯤 다시 전장에 나설 수 있겠소?", "사내대장부가 칼을 쥐었으면 뜻은 높고 걸음은 거침없어야지." },
+  cunning     = { "보이는 수가 다가 아닙니다. 한 수 더 앞을 내다보십시오.", "적의 움직임 뒤에 숨은 의도를 읽으면 길이 열립니다." },
+  benevolence = { "백성의 한숨 소리가 들리지 않습니까? 조금 더 따뜻이 살펴 주십시오.", "전쟁보다 사람을 살리는 일이 더 큰 승리입니다." },
+  romantic    = { "달빛 아래 거문고 한 가락이면 시름도 잠시 잊히겠군요.", "풍류와 의리가 없는 천하라면 얻은들 무슨 의미가 있겠소." },
+  caution     = { "서두르다가 그르치는 일을 수없이 보았습니다. 한 번 더 점검하십시오.", "돌다리도 두드려 보고 건너는 것이 장기전의 비결입니다." },
+}
+
+-- v0.9.1 Seasonal & war-state ambient lines
+M.SEASON_LINES = {
+  ["봄"]   = { "봄바람이 불어오니 파종과 징병을 함께 살필 때입니다.", "얼었던 강이 녹아 행군로가 열리고 있습니다." },
+  ["여름"] = { "무더위가 심합니다. 병사들의 식수와 휴식을 챙기십시오.", "장마에 대비해 성벽과 제방을 점검해야 합니다." },
+  ["가을"] = { "결실의 계절입니다. 곳간을 채우고 군비를 정비할 호기입니다.", "서늘한 바람이 불어 원정을 떠나기 좋은 철이군요." },
+  ["겨울"] = { "한겨울 추위가 매섭습니다. 무리한 원정보다 내실이 우선입니다.", "눈보라가 치니 보급선과 난방에 각별히 신경 쓰십시오." },
+}
+
+M.WAR_LINES = {
+  "전선이 열려 있습니다. 방어와 보급의 균형을 잃지 마십시오.",
+  "적의 첩자가 근처를 맴돌고 있습니다. 경계를 강화하십시오.",
+  "오래된 전쟁으로 병사들이 지쳐 갑니다. 포상과 휴식을 고려하십시오.",
 }
 
 -- General ambient Korean domestic reactions (high variety, used when officer has no unique line)
@@ -529,8 +626,20 @@ M.AMBIENT_DOMESTIC = {
   "장부의 지출을 아껴 군비에 보태는 것이 좋겠습니다.",
 }
 
+-- Helper: find dominant trait axis
+local function dominant_axis(traits)
+  if type(traits) ~= "table" then return nil end
+  local best_ax, best_v = nil, -1
+  for _, ax in ipairs({ "ambition", "valour", "cunning", "benevolence", "romantic", "caution" }) do
+    local v = tonumber(traits[ax]) or 0
+    if v > best_v then best_ax, best_v = ax, v end
+  end
+  return best_ax
+end
+
 -- Pick a context line deterministically or via rng_fn() -> [0,1)
-function M.pick_line(officer_id, context, rng_fn, traits)
+-- Priority: unique officer line -> trait monologue -> seasonal/war line -> ambient pool
+function M.pick_line(officer_id, context, rng_fn, traits, opts)
   local r = rng_fn and rng_fn() or 0.5
   -- Quiet officers (high caution or low romantic) sometimes stay silent
   local silent_prob = 0.14
@@ -542,7 +651,22 @@ function M.pick_line(officer_id, context, rng_fn, traits)
     return nil -- silent reaction
   end
   local cl = officer_id and M.CHAR_LINES[officer_id]
-  local pool = (cl and (cl[context] or cl.idle)) or M.AMBIENT_DOMESTIC
+  local pool = nil
+  if cl and (cl[context] or cl.idle) then
+    pool = cl[context] or cl.idle
+  else
+    local r2 = rng_fn and rng_fn() or r
+    local dom = dominant_axis(traits)
+    if dom and M.TRAIT_MONOLOGUES[dom] and r2 < 0.45 then
+      pool = M.TRAIT_MONOLOGUES[dom]
+    elseif opts and opts.season and M.SEASON_LINES[opts.season] and r2 < 0.72 then
+      pool = M.SEASON_LINES[opts.season]
+    elseif opts and opts.at_war and r2 < 0.88 then
+      pool = M.WAR_LINES
+    else
+      pool = M.AMBIENT_DOMESTIC
+    end
+  end
   if not pool or #pool == 0 then return nil end
   local idx = math.floor((rng_fn and rng_fn() or r) * #pool) + 1
   if idx < 1 then idx = 1 elseif idx > #pool then idx = #pool end

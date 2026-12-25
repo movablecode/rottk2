@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V ROTTK (V삼국지) 90년대 정품 게임 매뉴얼 스타일 PDF 빌더 (A4, 13페이지, v1.1)."""
+"""V ROTTK (V삼국지) 90년대 정품 게임 매뉴얼 스타일 PDF 빌더 (A4, 14페이지, v2.0)."""
 import os
 import subprocess
 import sys
@@ -8,11 +8,13 @@ import sys
 ROOT = "/home/bc/.openclaw/workspace/rottk2"
 MANUAL_DIR = os.path.join(ROOT, "manual")
 HTML_PATH = os.path.join(MANUAL_DIR, "manual.html")
-PDF_PATH = os.path.join(MANUAL_DIR, "ROTTK2_manual_ko_v1.pdf")
+PDF_PATH = os.path.join(MANUAL_DIR, "ROTTK2_manual_ko_v2.pdf")
 
 MAP_IMG = f"file://{ROOT}/media/rottk2_ko_map.png"
 CITY_IMG = f"file://{ROOT}/media/rottk2_ko_city.png"
 INSPECT_IMG = f"file://{ROOT}/media/rottk2_inspect.png"
+DLG_SCENE_IMG = f"file://{ROOT}/media/dialogue_scene.png"
+DLG_CHOICE_IMG = f"file://{ROOT}/media/dialogue_choice.png"
 
 PORTRAITS = [
     ("caocao", "조조", "자 맹덕 · 통96 무72 지96 정95 매96", "균형 잡힌 능력치의 핵심 군주"),
@@ -45,7 +47,7 @@ def build_html():
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>V ROTTK — 벡터 삼국지 공식 매뉴얼 v1.1</title>
+<title>V ROTTK — 벡터 삼국지 공식 매뉴얼 v2.0</title>
 <style>
 @page {{
   size: A4;
@@ -849,10 +851,38 @@ ul.clean li {{
     </table>
 
     <div class="box" style="margin-top:8mm; text-align:center;">
-      <b>V ROTTK · 벡터 삼국지 공식 매뉴얼 v1.1 (v0.7.3 기준)</b><br>
-      <span style="color:#6b5e46; font-size:8.2pt;">빌리크루 · 2026년 12월 개정 · 자체 제작 자산 및 파이로 런타임 기준</span>
+      <b>V ROTTK · 벡터 삼국지 공식 매뉴얼 v2.0 (v0.9.1 기준)</b><br>
+      <span style="color:#6b5e46; font-size:8.2pt;">빌리크루 · 2026년 12월 개정 · 541명 무장 · 1:1 nearest 초상화 · 기질 6축 · 명장면 32종</span>
     </div>
-    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v1.1</span><span>13</span></div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v2.0</span><span>13</span></div>
+  </div></div>
+</section>
+
+<!-- PAGE 14: v0.9 신규 시스템 -->
+<section class="page">
+  <div class="frame"><div class="frame-inner">
+    <div class="pg-head"><span>제7장 · V0.9 신규 시스템</span><span>V ROTTK 공식 매뉴얼 v2.0</span></div>
+    <h2>기질 6축 · 명장면 대화 연출 · 내정 위임 · 그랜드 스트래티지</h2>
+    <p>v0.9 시리즈에서는 삼국지 인물들의 개성과 상호작용을 깊이 있게 체험할 수 있도록 기질 6축, 32개 명장면 대화 연출, 삼국지3식 내정 위임, 패러독스 스타일 도시 건물·정통성·관계망 시스템을 추가했습니다.</p>
+    <table>
+      <tr><th style="width:24%;">시스템 / 단축키</th><th>주요 효과 및 설명</th></tr>
+      <tr><td>기질 6축 (M7)</td><td>야심·무용·책략·인덕·낭만·신중(1~12). 유명 장수는 원작 기준값(±1), 일반 장수는 시드 결정론적 조합(±2). 전투 선제 공격, 충성 변동, 이탈 저항, 내정 위임 효율에 반영됩니다.</td></tr>
+      <tr><td>명장면 대화 (<span class="keycap">e</span>)</td><td>도원결의·삼고초려·적벽·공성의 계 등 32개 소설 명장면과 20명 이상의 유명 무장 고유 대사, 기질 독백, 계절·전황 반응 대사를 대형 이중 금색 프레임 연출로 감상할 수 있습니다.</td></tr>
+      <tr><td>내정 위임 (<span class="keycap">p</span>)</td><td>농업·상업·병영·치안·인재수색 업무를 주둔 장수에게 위임합니다. 담당 장수의 능력과 기질에 따라 대사가 출력되거나 조용히 수행합니다.</td></tr>
+      <tr><td>도시 건물 (<span class="keycap">b</span>)</td><td>매 턴 축적되는 개발 포인트(개발P)로 시장(+금), 병원(+사기), 병영(+징병), 제례각(+정통성·사기)을 건설합니다.</td></tr>
+      <tr><td>정통성 · 관계망</td><td>낙양(천자) 보유 시 정통성이 상승하며, 의형제·우호·라이벌·숙적 관계가 포로 설득과 충성도에 영향을 줍니다.</td></tr>
+    </table>
+    <div style="display:flex; gap:4mm; margin-top:5mm;">
+      <div style="flex:1; text-align:center;">
+        <img src="{DLG_SCENE_IMG}" style="width:100%; border:1.5px solid #2b251e;">
+        <div style="font-size:7.6pt; color:#6b5e46; margin-top:1.5mm;">명장면 대화 화면 (dialogue_scene.png)</div>
+      </div>
+      <div style="flex:1; text-align:center;">
+        <img src="{DLG_CHOICE_IMG}" style="width:100%; border:1.5px solid #2b251e;">
+        <div style="font-size:7.6pt; color:#6b5e46; margin-top:1.5mm;">명장면 선택지 화면 (dialogue_choice.png)</div>
+      </div>
+    </div>
+    <div class="pg-foot"><span>V ROTTK · 벡터 삼국지 매뉴얼 v2.0</span><span>14</span></div>
   </div></div>
 </section>
 

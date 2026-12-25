@@ -523,7 +523,8 @@ function M.command(s, cmd)
     if not o or o.fid ~= fid or o.status ~= "alive" then return err("담당 장수를 선택하세요") end
     local task = cmd.task or "farm"
     local dmod = s.def and s.def.dialogues
-    local speech = dmod and dmod.pick_line and dmod.pick_line(o.id, task, function() return rnd(s) end, o.traits) or nil
+    local season_cur = SEASONS[math.floor((s.month - 1) / 3) + 1]
+    local speech = dmod and dmod.pick_line and dmod.pick_line(o.id, task, function() return rnd(s) end, o.traits, { season = season_cur, at_war = (f.wars and next(f.wars) ~= nil) }) or nil
     local tr = o.traits or {}
     local res_tbl
     if task == "farm" then
