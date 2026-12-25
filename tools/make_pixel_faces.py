@@ -25,11 +25,13 @@ ROOT = Path("/home/bc/.openclaw/workspace/rottk2")
 OFFICERS_LUA = ROOT / "data" / "officers.lua"
 OFFICERS_EXT_LUA = ROOT / "data" / "officers_ext.lua"
 OUT_BAKED = ROOT / "data" / "portraits"
+OUT_LG = ROOT / "data" / "portraits_lg"
 OUT_SRC = ROOT / "data" / "portraits_src"
 SHEET_PATH = ROOT / "media" / "rottk2_faces_sheet.png"
 
 W, H = 48, 72
-SCALE = 3  # 144x216 baked NEAREST
+SCALE = 3    # 144x216 baked NEAREST (city card)
+SCALE_LG = 6 # 288x432 baked NEAREST (inspect modal)
 
 # Fixed 16-color KOEI SAN1-inspired retro palette (RGB tuples, indices 0..15)
 PALETTE_16 = [
@@ -91,6 +93,12 @@ CUSTOM_RECIPES = {
     "zhangliao":   dict(face=0, brow=0, eye=0, nose=1, mouth=0, beard=1,  hat=1,  bg=1, robe=(5, 14),  hair=(0, 13), skin="normal"),
     "taishici":    dict(face=0, brow=0, eye=1, nose=0, mouth=0, beard=5,  hat=6,  bg=2, robe=(3, 14),  hair=(0, 13), skin="tanned"),
     "ganning":     dict(face=2, brow=0, eye=6, nose=0, mouth=1, beard=10, hat=8,  bg=2, robe=(4, 9),   hair=(0, 13), skin="tanned"),
+    # Distinct recipes for the 5 female officers (no duplicate faces)
+    "guanyinping":  dict(face=5, brow=5, eye=7, nose=3, mouth=4, beard=0, hat=8,  bg=0, robe=(1, 2),   hair=(0, 13), skin="fair", accent=9),
+    "zhurong":      dict(face=1, brow=3, eye=4, nose=2, mouth=1, beard=0, hat=2,  bg=3, robe=(4, 9),   hair=(0, 13), skin="tanned", accent=4),
+    "xiahoushi":    dict(face=5, brow=2, eye=2, nose=3, mouth=3, beard=0, hat=10, bg=1, robe=(5, 6),   hair=(0, 13), skin="fair", accent=14),
+    "xinhun":       dict(face=5, brow=4, eye=4, nose=2, mouth=0, beard=0, hat=7,  bg=2, robe=(5, 15),  hair=(0, 13), skin="fair", accent=6),
+    "zhangchunhua": dict(face=3, brow=3, eye=3, nose=3, mouth=1, beard=0, hat=10, bg=0, robe=(13, 9),  hair=(0, 13), skin="fair", accent=9),
 }
 
 
@@ -653,6 +661,7 @@ def render_portrait(o, rec):
 def main():
     OUT_SRC.mkdir(parents=True, exist_ok=True)
     OUT_BAKED.mkdir(parents=True, exist_ok=True)
+    OUT_LG.mkdir(parents=True, exist_ok=True)
     (ROOT / "media").mkdir(parents=True, exist_ok=True)
 
     officers = parse_officers(OFFICERS_LUA) + parse_officers(OFFICERS_EXT_LUA)
@@ -678,7 +687,7 @@ def main():
 
     # Remove stale portrait files not in roster
     valid_ids = {o["id"] for o in officers_sorted}
-    for d in (OUT_SRC, OUT_BAKED):
+    for d in (OUT_SRC, OUT_BAKED, OUT_LG):
         for f in d.glob("*.png"):
             if f.stem not in valid_ids:
                 f.unlink()
@@ -689,11 +698,13 @@ def main():
         im_src.save(OUT_SRC / f"{o['id']}.png", "PNG")
         im_baked = im_src.resize((W * SCALE, H * SCALE), Image.NEAREST)
         im_baked.save(OUT_BAKED / f"{o['id']}.png", "PNG")
+        im_lg = im_src.resize((W * SCALE_LG, H * SCALE_LG), Image.NEAREST)
+        im_lg.save(OUT_LG / f"{o['id']}.png", "PNG")
         colors = im_baked.getcolors(maxcolors=256)
         assert colors is not None and len(colors) <= 16, f"{o['id']} exceeded 16 colors: {len(colors) if colors else '>256'}"
         max_colors = max(max_colors, len(colors))
 
-    print(f"GENERATED={len(officers_sorted)} SRC={W}x{H} BAKED={W*SCALE}x{H*SCALE} MAX_COLORS={max_colors}")
+    print(f"GENERATED={len(officers_sorted)} SRC={W}x{H} BAKED={W*SCALE}x{H*SCALE} LG={W*SCALE_LG}x{H*SCALE_LG} MAX_COLORS={max_colors}")
 
     # Build 2x36 = 72 face contact sheet (9x8 grid at 2x scale = 864x1152)
     sample_top = officers_sorted[:36]

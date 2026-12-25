@@ -509,35 +509,65 @@ local function plugin_dir()
   return _plugin_dir_cache
 end
 
-local function load_portrait(px, oid)
+local PORTRAIT_LG_CACHE = {}
+
+local function load_portrait_from(px, cache, subdir, oid, default_w, default_h)
   if not px or not oid then return nil end
-  local cached = PORTRAIT_CACHE[oid]
+  local cached = cache[oid]
   if cached == false then return nil end
   if cached ~= nil then return cached end
   local dir = plugin_dir()
-  local rel = "data/portraits/" .. oid .. ".png"
+  local rel = subdir .. "/" .. oid .. ".png"
   local candidates = dir ~= "" and { dir .. "/" .. rel, rel } or { rel }
   for _, path in ipairs(candidates) do
     if type(px.load_image) == "function" then
-      local ok, handle = pcall(px.load_image, path)
+      local ok, handle, nw, nh = pcall(px.load_image, path)
       if ok and handle then
-        PORTRAIT_CACHE[oid] = handle
-        return handle
+        local entry = {
+          handle = handle,
+          w = (type(nw) == "number" and nw > 0) and nw or default_w,
+          h = (type(nh) == "number" and nh > 0) and nh or default_h,
+        }
+        cache[oid] = entry
+        return entry
       end
     end
   end
-  PORTRAIT_CACHE[oid] = false
+  cache[oid] = false
   return nil
 end
 
-local function draw_portrait_card(px, oid, x, y, w, h, alpha)
+local function load_portrait(px, oid)
+  return load_portrait_from(px, PORTRAIT_CACHE, "data/portraits", oid, 144, 216)
+end
+
+local function load_portrait_lg(px, oid)
+  return load_portrait_from(px, PORTRAIT_LG_CACHE, "data/portraits_lg", oid, 288, 432)
+end
+
+-- Strict 1:1 portrait draw (no scaling -> pyro PxPrim::Image stays Nearest, zero bilinear blur).
+-- Centers native (nw, nh) image inside box (x, y, w, h).
+local function draw_portrait_card(px, oid, x, y, w, h, alpha, prefer_lg)
   if not px or type(px.image) ~= "function" then return false end
-  local handle = load_portrait(px, oid)
-  if not handle then return false end
-  local ok = pcall(px.image, handle, x, y, w, h, alpha or 1.0)
+  local entry = nil
+  if prefer_lg then
+    local lg = load_portrait_lg(px, oid)
+    if lg and lg.w <= w and lg.h <= h then
+      entry = lg
+    end
+  end
+  if not entry then
+    entry = load_portrait(px, oid)
+  end
+  if not entry then return false end
+  local cx = math.floor(x + (w - entry.w) * 0.5)
+  local cy = math.floor(y + (h - entry.h) * 0.5)
+  -- INVARIANT: always pass native (entry.w, entry.h) for 1:1 nearest-neighbor rendering
+  local ok = pcall(px.image, entry.handle, cx, cy, entry.w, entry.h, alpha or 1.0)
   return ok
 end
 M.load_portrait = load_portrait
+M.load_portrait_lg = load_portrait_lg
 
 -- helper: generate concise Korean one-line profile for an officer
 local function officer_profile(o, s)
@@ -612,15 +642,18 @@ local function draw_inspect_px()
       pcall(px.text, bx + 20, by + 8, (d.name or o.id) .. zi_str .. "   —   장수 상세", 20, "#f4d36a")
     end
 
-    -- Large portrait on left
+    -- Large 1:1 portrait on left (288x432 lg when it fits, else 144x216 centered)
     local inner_y = by + hh + 18
     local inner_h = bh - hh - 62
-    local port_h = math.min(inner_h, 420)
-    local port_w = math.floor(port_h * 0.75)
+    local use_lg = (inner_h >= 432 and (bw * 0.42) >= 288)
+    local port_w = use_lg and 288 or 144
+    local port_h = use_lg and 432 or 216
     local port_x = bx + 24
     local port_y = inner_y + math.floor((inner_h - port_h) * 0.5)
     px.fill_rect(port_x + 4, port_y + 4, port_w, port_h, "#00000088")
-    if not draw_portrait_card(px, o.id, port_x, port_y, port_w, port_h, 1.0) then
+    px.fill_rect(port_x - 2, port_y - 2, port_w + 4, port_h + 4, "#b89c58cc")
+    px.fill_rect(port_x, port_y, port_w, port_h, "#1a1e28")
+    if not draw_portrait_card(px, o.id, port_x, port_y, port_w, port_h, 1.0, use_lg) then
       pcall(px.fill_round_rect, port_x, port_y, port_w, port_h, 8, "#262b38")
       pcall(px.round_rect, port_x, port_y, port_w, port_h, 8, fcol, 2)
       if has_text then
@@ -748,13 +781,15 @@ local function draw_city_px()
           end
         end
         if card_oid then
-          local card_h = math.min(280, math.floor(ph * 0.40))
-          local card_w = math.floor(card_h * 0.75)
+          -- Exact 1:1 native 144x216 card (zero scaling -> razor-sharp pixels)
+          local card_w, card_h = 144, 216
           local card_x = math.max(0, pw - card_w - math.floor(CW * 1.5))
           local card_y = math.floor(hh + 14)
-          -- subtle drop shadow behind card
+          -- frame + drop shadow behind card
           px.fill_rect(card_x + 4, card_y + 4, card_w, card_h, "#00000066")
-          draw_portrait_card(px, card_oid, card_x, card_y, card_w, card_h, 1.0)
+          px.fill_rect(card_x - 2, card_y - 2, card_w + 4, card_h + 4, "#b89c58cc")
+          px.fill_rect(card_x, card_y, card_w, card_h, "#1a1e28")
+          draw_portrait_card(px, card_oid, card_x, card_y, card_w, card_h, 1.0, false)
         end
       end
     end
